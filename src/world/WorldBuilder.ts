@@ -2930,21 +2930,18 @@ export class WorldBuilder {
       emissiveIntensity: 0.22,
       roughness: 0.55,
       depthWrite: true,
-      polygonOffset: true,
-      polygonOffsetFactor: -5,
-      polygonOffsetUnits: -5,
     });
     // Snow cap sits on the slope where snow would naturally accumulate
     const snowPeak = new THREE.Mesh(
-      new THREE.ConeGeometry(62, 50, 36),
+      new THREE.ConeGeometry(58, 48, 32),
       upperSnowMat
     );
-    snowPeak.position.y = 195.0;
+    snowPeak.position.y = 194.0;
     fujiGroup.add(snowPeak);
 
     // Snow cap patch near very top to clean up the tip
     const snowTip = new THREE.Mesh(
-      new THREE.CylinderGeometry(10, 28, 12, 32),
+      new THREE.CylinderGeometry(8, 24, 16, 28),
       upperSnowMat
     );
     snowTip.position.y = 214.0;
