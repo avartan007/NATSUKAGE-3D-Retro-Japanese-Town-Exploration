@@ -1,0 +1,547 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>NATSUKAGE (夏影) — 3D Retro Japanese Town Exploration</title>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <link rel="stylesheet" href="/src/styles/main.css" />
+</head>
+<body>
+  <div id="game-container">
+    <canvas id="game-canvas"></canvas>
+
+    <!-- Title Screen -->
+    <section id="title-screen">
+      <div class="title-card">
+        <div class="title-era-stamp">1978 • 1986 • 1992 — LIVING WORLD 5.0 • 3 TOWNS • MT. FUJI • VICE VEHICLES</div>
+        <h1 class="title-kanji">夏 影</h1>
+        <div class="title-romaji">N A T S U K A G E</div>
+        <p class="title-tagline">
+          Explore a 10x expanded 3-town open world: Natsukage Old Town, Saitama-Shintoshin Vice Metropolis &amp; Bay Marina,
+          and snow-capped Mount Fuji. Summon cars, bikes, military tanks, helicopters &amp; speedboats, build custom railway tracks,
+          and sing along to 80s/90s Saitama Blues.
+        </p>
+        <div class="title-menu-buttons">
+          <button type="button" id="btn-title-new" class="retro-btn retro-btn-primary">
+            New Game (新しく始める)
+          </button>
+          <button type="button" id="btn-title-continue" class="retro-btn">
+            Continue (つづきから)
+          </button>
+          <button type="button" id="btn-title-settings" class="retro-btn">
+            Settings (環境設定)
+          </button>
+          <button type="button" id="btn-title-controls" class="retro-btn">
+            Controls (操作方法)
+          </button>
+        </div>
+        <div class="title-quick-bar">
+          <button type="button" id="btn-title-music-toggle" class="pill-btn active-pill">📻 Radio &amp; Ambience: ON</button>
+          <button type="button" id="btn-title-tod-cycle" class="pill-btn">🌆 Preview Sky: Sunset 茜</button>
+        </div>
+        <div id="title-save-meta" class="title-save-status">
+          Checking LocalStorage save journal...
+        </div>
+      </div>
+    </section>
+
+    <!-- In-Game HUD (Minimal, Uncluttered Viewport Layout) -->
+    <div id="game-hud" class="hidden">
+      <div class="hud-top-bar">
+        <div class="hud-district-card hud-interactive">
+          <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
+            <div id="hud-district-jp" class="hud-district-jp">昭和旧市街</div>
+            <div style="display:flex; align-items:center; gap:5px;">
+              <span id="hud-floor-badge" class="quest-pill quest-pill-active hidden">1F</span>
+              <button type="button" id="btn-hud-collapse-left" class="pill-btn" title="Minimize / Expand Quest &amp; Radio HUD" style="padding:1px 6px; font-size:10px;">▾ HUD</button>
+            </div>
+          </div>
+          <div id="hud-district-en" class="hud-district-en">Showa Old Town</div>
+          <div id="hud-district-era" class="hud-district-era">1978 • Wooden Shopfronts</div>
+        </div>
+
+        <!-- Top-Right Compact Controls: Menu Drawer Button + Minimap -->
+        <div class="hud-top-right-cluster hud-interactive">
+          <div class="hud-top-quick-row">
+            <button type="button" id="btn-hud-menu-toggle" class="retro-btn retro-btn-primary" style="padding:5px 11px; font-size:11.5px;">
+              ☰ Menu, Vehicles &amp; Sky [Tab]
+            </button>
+          </div>
+          <div class="hud-minimap-box">
+            <canvas id="minimap-canvas" width="224" height="128"></canvas>
+            <div class="minimap-caption">
+              <span>● You</span>
+              <span style="color:#ffd43b;">◎ Quest</span>
+              <span style="color:#42d9e8;">■ Door</span>
+              <span style="color:#ff922b;">▲ Fuji/Vice</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Collapsible Menu Drawer (Hides Day/Seasons, Vehicle Summon & Bottom Options off-screen while playing!) -->
+      <div id="hud-menu-drawer" class="hud-menu-drawer hud-interactive hidden">
+        <div class="drawer-section-header">
+          <span>🌤️ SEASON, TIME OF DAY &amp; WEATHER</span>
+          <button type="button" id="btn-hud-drawer-close" class="pill-btn" style="padding:1px 7px;">✕ Close [Tab]</button>
+        </div>
+        <div class="hud-atmosphere-bar">
+          <button type="button" id="btn-season-summer" class="pill-btn active-pill" title="Nostalgic Summer">🌿 Summer 夏</button>
+          <button type="button" id="btn-season-spring" class="pill-btn" title="Cherry Blossom Spring">🌸 Sakura 春</button>
+          <button type="button" id="btn-season-winter" class="pill-btn" title="Snowy Winter">❄️ Snow 冬</button>
+          <span style="opacity:0.35;">|</span>
+          <button type="button" id="btn-tod-afternoon" class="pill-btn">Afternoon 昼</button>
+          <button type="button" id="btn-tod-sunset" class="pill-btn active-pill">Sunset 茜</button>
+          <button type="button" id="btn-tod-evening" class="pill-btn">Evening 宵</button>
+          <button type="button" id="btn-tod-night" class="pill-btn">Night 夜</button>
+          <button type="button" id="btn-hud-rain" class="pill-btn">Rain: OFF ☁</button>
+          <button type="button" id="btn-hud-mute" class="pill-btn">Audio: ON 🔊</button>
+        </div>
+
+        <!-- GTA Vice-Style Cheat Code & Instant Vehicle Spawner (Inside Menu Drawer) -->
+        <div id="hud-cheat-card" class="hud-cheat-card">
+          <div class="radio-header-row">
+            <span class="radio-brand" style="color:#fb7185;">🎮 VICE CHEAT &amp; VEHICLE SPAWNER</span>
+            <button type="button" id="btn-car-speed-boost" class="pill-btn" title="Cycle Car Speed Multiplier">⚡ Speed: 1.5x</button>
+          </div>
+          <div class="cheat-input-row">
+            <input id="input-cheat-code" type="text" placeholder="Type CAR, BIKE, TANK, HELI, BOAT" />
+            <button type="button" id="btn-cheat-apply" class="pill-btn active-pill">Summon</button>
+          </div>
+          <div class="radio-controls-row">
+            <button type="button" id="btn-cheat-car" class="pill-btn" title="Type CAR">🚗 Car</button>
+            <button type="button" id="btn-cheat-bike" class="pill-btn" title="Type BIKE">🚲 Bike</button>
+            <button type="button" id="btn-cheat-tank" class="pill-btn" title="Type TANK">🪖 Tank</button>
+            <button type="button" id="btn-cheat-heli" class="pill-btn" title="Type HELI">🚁 Heli</button>
+            <button type="button" id="btn-cheat-boat" class="pill-btn" title="Type BOAT">🚤 Boat</button>
+          </div>
+        </div>
+
+        <div class="drawer-section-header" style="margin-top:4px;">
+          <span>🧭 TOWN MENUS, WARDROBE &amp; TRACK BUILDER</span>
+        </div>
+        <div class="hud-action-buttons">
+          <button type="button" id="btn-hud-track-builder" class="retro-btn">🛤️ [B] Track Builder</button>
+          <button type="button" id="btn-hud-wardrobe" class="retro-btn">👘 [C] Wardrobe</button>
+          <button type="button" id="btn-hud-quests" class="retro-btn">[J] Quest Journal</button>
+          <button type="button" id="btn-hud-inventory" class="retro-btn">[I] Inventory &amp; Memories</button>
+          <button type="button" id="btn-hud-map" class="retro-btn">[M] Town Map</button>
+          <button type="button" id="btn-hud-save" class="retro-btn">Save Game</button>
+          <button type="button" id="btn-hud-pause" class="retro-btn">[Esc] Pause</button>
+        </div>
+      </div>
+
+      <!-- Compact Left Quest, Radio & Active Vehicle Column -->
+      <div id="hud-left-column" class="hud-side-column">
+        <div id="hud-quest-card" class="hud-quest-card hud-interactive">
+          <div class="quest-header-row">
+            <span id="hud-quest-status-pill" class="quest-pill quest-pill-active">ACTIVE QUEST</span>
+            <span style="font-size: 10.5px; color: #e8dabf;">Items: <strong id="hud-inventory-count">0/14</strong> • Spots: <strong id="hud-landmarks-count">4/24</strong></span>
+          </div>
+          <div id="hud-quest-title" class="hud-quest-title">The Forgotten Cassette (忘れられたカセットテープ)</div>
+          <div id="hud-quest-step" class="hud-quest-step">Step 1 of 3</div>
+          <div id="hud-quest-obj" class="hud-quest-obj">Speak with Kenji Morimoto outside Tasogare Records.</div>
+          <div id="hud-quest-hint" class="hud-quest-hint">Walk west in Showa Old Town (X: -36, Z: -6.5).</div>
+        </div>
+
+        <!-- Compact NATSUKAGE RADIO Player + 80s/90s Saitama Blues Sing-Along Ticker -->
+        <div id="hud-radio-card" class="hud-radio-card hud-interactive">
+          <div class="radio-header-row">
+            <span class="radio-brand">📻 SAITAMA BLUES FM</span>
+            <span id="hud-radio-status" class="radio-badge">ON AIR</span>
+          </div>
+          <div id="hud-radio-title" class="radio-track-title">Saitama Midnight Blues '88</div>
+          <div id="hud-radio-mood" class="radio-track-mood">1988 Omiya Blues • Sing-Along</div>
+          <div id="hud-lyrics-bar" class="radio-lyrics-ticker">
+            <div id="hud-lyric-en" style="font-weight:700; color:#ffd43b;">🎤 Sing-Along: Midnight train rolling out of Omiya station...</div>
+            <div id="hud-lyric-jp" style="font-size:10px; color:#f6eedb;">「終電後の大宮、ネオンが滲む国道17号…」</div>
+          </div>
+          <div class="radio-controls-row">
+            <button type="button" id="btn-radio-prev" class="pill-btn" title="Previous Track">⏮ Prev</button>
+            <button type="button" id="btn-radio-playpause" class="pill-btn active-pill" title="Play / Pause Radio">⏸ Pause</button>
+            <button type="button" id="btn-radio-next" class="pill-btn" title="Next Track">⏭ Next</button>
+            <button type="button" id="btn-radio-singalong" class="pill-btn" title="Toggle Vocal Sing-Along">🎤 Sing: Lyrics</button>
+            <input id="input-radio-volume" type="range" min="0" max="1" step="0.05" value="0.78" title="Music Volume" style="width: 48px;" />
+          </div>
+        </div>
+
+        <!-- Dynamic Vehicle / Helicopter Sky Flight / Seat / Interior Status Card -->
+        <div id="hud-mode-card" class="hud-mode-card hud-interactive hidden">
+          <div class="mode-header-row">
+            <span id="hud-mode-badge" class="quest-pill quest-pill-active">DRIVING</span>
+            <span id="hud-speed-display" class="mode-speed-readout">0 km/h</span>
+          </div>
+          <div id="hud-mode-label" class="hud-quest-title">1986 Sprinter Coupe</div>
+          <div id="hud-mode-sub" class="hud-quest-hint">W/S: Accel/Reverse • A/D: Steer • Space: Brake • E: Exit</div>
+          <div class="mode-actions-row">
+            <button type="button" id="btn-mode-exit" class="pill-btn active-pill">[E] Exit / Stand Up</button>
+            <button type="button" id="btn-heli-up" class="pill-btn active-pill hidden">▲ Ascend Sky [Space]</button>
+            <button type="button" id="btn-heli-down" class="pill-btn hidden">▼ Descend [Shift]</button>
+            <button type="button" id="btn-car-reset" class="pill-btn hidden">Reset Car</button>
+            <button type="button" id="btn-tank-fire" class="pill-btn active-pill hidden">🔥 [F] Fire Cannon</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Upgraded Minecraft-Style 3D Railway Track Builder 2.0 Panel -->
+      <div id="track-builder-panel" class="train-panel hud-interactive hidden">
+        <div class="train-panel-header">
+          <span class="train-line-badge">🛤️ MINECRAFT-STYLE 3D RAILWAY TRACK BUILDER 2.0 (立体線路クラフト)</span>
+          <span id="track-builder-count" class="quest-pill quest-pill-active">0 Rails Placed</span>
+        </div>
+        <div class="train-announcement">
+          Choose a track piece (Straight, Curve, or Elevated Viaduct Ramp), see the live cyan 3D Ghost Rail preview in the world, and press <strong>[T]</strong> or enable <strong>Auto-Lay Track</strong> as you move!
+        </div>
+        <div class="track-piece-selector-row" style="display:flex; gap:5px; flex-wrap:wrap; margin-bottom:8px;">
+          <button type="button" id="btn-rail-piece-straight" class="pill-btn active-pill">⬆ Straight</button>
+          <button type="button" id="btn-rail-piece-left" class="pill-btn">↰ Curve Left 30°</button>
+          <button type="button" id="btn-rail-piece-right" class="pill-btn">↱ Curve Right 30°</button>
+          <button type="button" id="btn-rail-piece-up" class="pill-btn">↗ Ramp Up (+2.4m Viaduct)</button>
+          <button type="button" id="btn-rail-piece-down" class="pill-btn">↘ Slope Down (-2.4m)</button>
+          <button type="button" id="btn-rail-autobuild" class="pill-btn">⚡ Auto-Lay Track: OFF</button>
+        </div>
+        <div class="train-dest-buttons">
+          <button type="button" id="btn-place-rail" class="retro-btn retro-btn-primary">🛤️ [T] Place Rail Segment</button>
+          <button type="button" id="btn-ride-custom-rail" class="retro-btn">🚃 Ride Custom Railway</button>
+          <button type="button" id="btn-undo-rail" class="retro-btn">↩ Undo Last Rail</button>
+          <button type="button" id="btn-clear-rails" class="retro-btn">✕ Clear All Custom Rails</button>
+        </div>
+        <div style="margin-top: 8px; display: flex; justify-content: flex-end;">
+          <button type="button" id="btn-close-track-builder" class="retro-btn">Close Track Builder [B]</button>
+        </div>
+      </div>
+
+      <!-- Elevator Floor Selection Panel -->
+      <div id="elevator-panel" class="train-panel hud-interactive hidden">
+        <div class="train-panel-header">
+          <span id="elevator-building-title" class="train-line-badge">🛗 HIGH-RISE EXPRESS ELEVATOR</span>
+          <span id="elevator-current-floor" class="quest-pill quest-pill-active">CURRENT: 1F</span>
+        </div>
+        <div id="elevator-status-text" class="train-announcement">Select a destination floor to ride the elevator:</div>
+        <div id="elevator-floor-buttons" class="train-dest-buttons"></div>
+        <div style="margin-top: 8px; display: flex; justify-content: flex-end;">
+          <button type="button" id="btn-elevator-close" class="retro-btn">Step Away from Elevator [Esc]</button>
+        </div>
+      </div>
+
+      <!-- Train Boarding & Destination Selection Panel (Expanded to 6 Stations Across All 3 Towns) -->
+      <div id="train-journey-panel" class="train-panel hud-interactive hidden">
+        <div class="train-panel-header">
+          <span class="train-line-badge">🚃 TRANS-REGIONAL 3-TOWN EXPRESS LINE (全6駅連絡・富士山〜さいたま)</span>
+          <span id="train-status-badge" class="quest-pill quest-pill-active">BOARDED</span>
+        </div>
+        <div id="train-current-station" class="train-station-title">Current Station: Harukawa Riverside Station (春川駅)</div>
+        <div id="train-announcement-text" class="train-announcement">Select any of the 6 stations across all 3 towns to depart along the railway route:</div>
+        <div class="train-dest-buttons">
+          <button type="button" id="btn-train-dest-fuji" class="retro-btn">富士山麓 • Mt. Fuji Station</button>
+          <button type="button" id="btn-train-dest-hilltop" class="retro-btn">高見山口 • Hilltop Foot</button>
+          <button type="button" id="btn-train-dest-showa" class="retro-btn">昭和前 • Showa-mae Station</button>
+          <button type="button" id="btn-train-dest-chuo" class="retro-btn">中央ネオン • Chuo Neon Station</button>
+          <button type="button" id="btn-train-dest-harukawa" class="retro-btn">春川 • Harukawa Station</button>
+          <button type="button" id="btn-train-dest-saitama" class="retro-btn">さいたま新都心 • Saitama Vice</button>
+        </div>
+        <div style="margin-top: 8px; display: flex; justify-content: flex-end;">
+          <button type="button" id="btn-train-disembark" class="retro-btn retro-btn-primary">Exit Train to Platform [E]</button>
+        </div>
+      </div>
+
+      <!-- District Transition Banner -->
+      <div id="district-transition-banner" class="hidden">
+        <div id="banner-district-jp">昭和旧市街</div>
+        <div id="banner-district-en">Showa Old Town</div>
+        <div id="banner-district-sub">1978 • Wooden Shopfronts &amp; Vinyl Alleys</div>
+      </div>
+
+      <!-- Nearby Interaction Prompt -->
+      <div id="interaction-prompt" class="hidden hud-interactive">
+        <button type="button" id="interaction-prompt-btn">
+          <span id="prompt-action-key" class="prompt-key-badge">[E]</span>
+          <span id="prompt-action-text">Talk: Kenji Morimoto</span>
+          <span id="prompt-action-jp" style="font-size: 12px; color: #e8a849;">森本 健司</span>
+        </button>
+      </div>
+
+      <!-- Bottom Bar: Compact Touch D-Pad Only (Menu buttons moved to ☰ Menu [Tab] Drawer) -->
+      <div class="hud-bottom-bar">
+        <div class="hud-dpad hud-interactive" aria-label="Movement controls">
+          <span></span>
+          <button type="button" id="btn-dpad-up" class="dpad-btn" title="Move Forward (W)">▲</button>
+          <button type="button" id="btn-touch-interact" class="dpad-btn" title="Interact (E)">E</button>
+          <button type="button" id="btn-dpad-left" class="dpad-btn" title="Move Left (A)">◀</button>
+          <button type="button" id="btn-dpad-down" class="dpad-btn" title="Move Back (S)">▼</button>
+          <button type="button" id="btn-dpad-right" class="dpad-btn" title="Move Right (D)">▶</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- NPC Dialogue Box -->
+    <div id="dialogue-overlay" class="hidden">
+      <img id="dialogue-portrait-img" src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7" alt="Speaker Portrait" />
+      <div class="dialogue-content">
+        <div class="dialogue-speaker-row">
+          <span id="dialogue-speaker-en">Kenji Morimoto</span>
+          <span id="dialogue-speaker-jp">森本 健司</span>
+          <span id="dialogue-speaker-role">Tasogare Records</span>
+        </div>
+        <p id="dialogue-text-body">Dialogue text...</p>
+        <p id="dialogue-text-jp">「日本語フレーバー」</p>
+        <div class="dialogue-footer">
+          <span id="dialogue-page-indicator" style="font-size:12px; font-family:monospace; color:#e8dabf;">1 / 3</span>
+          <div style="display:flex; gap:8px;">
+            <button type="button" id="btn-dialogue-close" class="pill-btn">Close [Esc]</button>
+            <button type="button" id="btn-dialogue-next" class="retro-btn retro-btn-primary">Next [E / Space] ▸</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Modal: Character Wardrobe & Outfit Fitting Room -->
+    <div id="modal-wardrobe" class="modal-backdrop hidden">
+      <div class="modal-window">
+        <div class="modal-header">
+          <h2>👘 Character Wardrobe &amp; Seasonal Outfits (衣装箪笥・着替え室)</h2>
+          <button type="button" id="btn-close-wardrobe" class="retro-btn">Close [Esc]</button>
+        </div>
+        <div class="inv-tabs">
+          <button type="button" id="tab-wardrobe-all" class="tab-btn active-tab">All Outfits (8)</button>
+          <button type="button" id="tab-wardrobe-casual" class="tab-btn">Casual (私服)</button>
+          <button type="button" id="tab-wardrobe-summer" class="tab-btn">Summer (夏服)</button>
+          <button type="button" id="tab-wardrobe-school" class="tab-btn">School (制服)</button>
+          <button type="button" id="tab-wardrobe-yukata" class="tab-btn">Yukata (浴衣)</button>
+          <button type="button" id="tab-wardrobe-kimono" class="tab-btn">Kimono (着物)</button>
+          <button type="button" id="tab-wardrobe-winter" class="tab-btn">Winter (冬コート)</button>
+          <button type="button" id="tab-wardrobe-raincoat" class="tab-btn">Raincoat (雨具)</button>
+        </div>
+        <div class="inv-layout">
+          <div id="wardrobe-grid" class="wardrobe-grid"></div>
+          <div id="wardrobe-detail-pane" class="wardrobe-preview-pane">
+            <canvas id="wardrobe-preview-canvas" width="180" height="230"></canvas>
+            <div id="wardrobe-detail-era" class="detail-category-tag">1984 • CASUAL</div>
+            <h3 id="wardrobe-detail-title" style="margin-top:4px;">1984 Retro Casual Jacket</h3>
+            <p id="wardrobe-detail-jp" class="detail-jp">昭和レトロ・ストリートジャケット</p>
+            <p id="wardrobe-detail-desc" class="detail-desc">Description...</p>
+            <div style="display:flex; gap:8px; flex-wrap:wrap; margin-top:8px;">
+              <button type="button" id="btn-wardrobe-apply" class="retro-btn retro-btn-primary">✓ Apply Outfit (着替える)</button>
+              <button type="button" id="btn-wardrobe-cancel" class="retro-btn">Cancel (キャンセル)</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Modal: Playable 1986 Retro Arcade Minigame -->
+    <div id="modal-arcade" class="modal-backdrop hidden">
+      <div class="modal-window" style="max-width: 520px; text-align: center;">
+        <div class="modal-header">
+          <h2>🕹️ WANGAN OUTRUNNER 1986 (星光ゲーセン筐体)</h2>
+          <button type="button" id="btn-close-arcade" class="retro-btn">Exit Cabinet [Esc]</button>
+        </div>
+        <p style="font-size: 12px; color: #e8dabf; margin-bottom: 8px;">
+          Steer your 1986 Sprinter Coupe along the midnight Wangan highway! Dodge rival traffic to build your score.
+        </p>
+        <canvas id="arcade-canvas" width="420" height="250" style="border: 2px solid #42d9e8; border-radius: 6px; background: #121626; display: block; margin: 0 auto 10px;"></canvas>
+        <div style="display: flex; justify-content: space-between; align-items: center; gap: 8px;">
+          <span style="font-family: monospace; font-size: 13px; color: #ffd43b;">SCORE: <strong id="arcade-score-val">0</strong> • HI: <strong id="arcade-hiscore-val">12500</strong></span>
+          <div style="display: flex; gap: 6px;">
+            <button type="button" id="btn-arcade-left" class="retro-btn">◀ Steer Left [A]</button>
+            <button type="button" id="btn-arcade-right" class="retro-btn">Steer Right [D] ▶</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Modal: Quest & Exploration Journal -->
+    <div id="modal-quests" class="modal-backdrop hidden">
+      <div class="modal-window">
+        <div class="modal-header">
+          <h2>Quest &amp; Exploration Journal (クエスト・街歩き手帳)</h2>
+          <button type="button" id="btn-close-quests" class="retro-btn">Close [Esc]</button>
+        </div>
+        <div class="inv-tabs">
+          <button type="button" id="tab-quest-all" class="tab-btn active-tab">All Quests (6)</button>
+          <button type="button" id="tab-quest-main" class="tab-btn">Main Quest (本編)</button>
+          <button type="button" id="tab-quest-side" class="tab-btn">Side Quests (サブ・5)</button>
+          <button type="button" id="tab-quest-completed" class="tab-btn">Completed (完了)</button>
+        </div>
+        <div class="inv-layout">
+          <div id="quest-journal-list"></div>
+          <div id="quest-journal-detail"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Modal: Inventory & Memories -->
+    <div id="modal-inventory" class="modal-backdrop hidden">
+      <div class="modal-window">
+        <div class="modal-header">
+          <h2>Keepsake Inventory &amp; Memories (持ち物と記憶)</h2>
+          <div style="display:flex; gap:8px;">
+            <button type="button" id="btn-inv-open-wardrobe" class="retro-btn retro-btn-primary">👘 Open Wardrobe [C]</button>
+            <button type="button" id="btn-close-inventory" class="retro-btn">Close [Esc]</button>
+          </div>
+        </div>
+        <div class="inv-tabs">
+          <button type="button" id="tab-inv-all" class="tab-btn active-tab">All Items</button>
+          <button type="button" id="tab-inv-cassette" class="tab-btn">Cassettes (カセット)</button>
+          <button type="button" id="tab-inv-photograph" class="tab-btn">Photographs (写真)</button>
+          <button type="button" id="tab-inv-record" class="tab-btn">Records (レコード)</button>
+          <button type="button" id="tab-inv-diary" class="tab-btn">Diary Fragments (日記)</button>
+          <button type="button" id="tab-inv-memories" class="tab-btn">Memories Journal (記憶帳)</button>
+        </div>
+        <div class="inv-layout">
+          <div id="inventory-grid"></div>
+          <div id="inventory-detail-pane"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Modal: Town Map (Expanded to 3-Town Mega World: Mt. Fuji, Natsukage, Saitama Vice) -->
+    <div id="modal-map" class="modal-backdrop hidden">
+      <div class="modal-window">
+        <div class="modal-header">
+          <h2>Natsukage 3-Town Mega World Map (富士山・夏影町・さいたま新都心 広域図)</h2>
+          <button type="button" id="btn-close-map" class="retro-btn">Close [Esc]</button>
+        </div>
+        <div class="map-toolbar-row">
+          <div style="display:flex; gap:6px; flex-wrap:wrap;">
+            <button type="button" id="btn-map-zoom-in" class="pill-btn">🔍+ Zoom In</button>
+            <button type="button" id="btn-map-zoom-out" class="pill-btn">🔍- Zoom Out</button>
+            <button type="button" id="btn-map-zoom-reset" class="pill-btn">⟲ Reset View</button>
+            <button type="button" id="btn-map-clear-route" class="pill-btn">✕ Clear Route</button>
+          </div>
+          <span id="map-zoom-label" style="font-size:11px; font-family:monospace; color:#e8dabf;">Zoom: 1.0x • Drag to Pan • Click Spot to Inspect</span>
+        </div>
+        <canvas id="townmap-canvas" width="760" height="390"></canvas>
+        <div id="map-selected-location-card" class="map-selected-card">
+          Click any landmark, station, high-rise tower, or enterable building on the map or list below to inspect its details and set a navigation route.
+        </div>
+        <div class="map-legend-row">
+          <span><strong style="color:#ff4d6d;">➤</strong> Player &amp; Facing</span>
+          <span><strong style="color:#ffd43b;">■</strong> Train Station (6)</span>
+          <span><strong style="color:#42d9e8;">■</strong> Enterable Building / Tower (20 Floors)</span>
+          <span><strong style="color:#ff922b;">▲</strong> Tower / School / Mall</span>
+          <span><strong style="color:#c882ff;">⛩</strong> Mt. Fuji / Shrine / Hilltop</span>
+          <span><strong style="color:#63e6be;">●</strong> Collectible</span>
+        </div>
+        <div class="map-district-jump-row">
+          <button type="button" id="btn-map-goto-fuji" class="pill-btn active-pill">🗻 Town 3: Mount Fuji &amp; Pagoda (富士山・忠霊塔)</button>
+          <button type="button" id="btn-map-goto-saitama" class="pill-btn active-pill">🌆 Town 2: Saitama Vice Metropolis (さいたま新都心)</button>
+          <button type="button" id="btn-map-goto-marina" class="pill-btn active-pill">🚤 Vice Bay Marina &amp; Heliport (ヴァイス湾・ヘリポート)</button>
+          <button type="button" id="btn-map-goto-showa" class="pill-btn">Walk to Showa Old Town (昭和旧市街)</button>
+          <button type="button" id="btn-map-goto-downtown" class="pill-btn">Walk to Downtown Towers (中央ビジネス街)</button>
+          <button type="button" id="btn-map-goto-neon" class="pill-btn">Walk to Neon District (ネオン横丁)</button>
+          <button type="button" id="btn-map-goto-supermarket" class="pill-btn">Walk to Supermarket &amp; Mall (大黒スーパー)</button>
+          <button type="button" id="btn-map-goto-residential" class="pill-btn">Walk to Residential Quarter (南住宅街)</button>
+          <button type="button" id="btn-map-goto-school" class="pill-btn">Walk to Natsukage School (夏影第一学園)</button>
+          <button type="button" id="btn-map-goto-shrine" class="pill-btn">Walk to Shrine District (稲荷神社境内)</button>
+          <button type="button" id="btn-map-goto-harukawa" class="pill-btn">Walk to Harukawa Riverside (春川河川敷)</button>
+          <button type="button" id="btn-map-goto-riverfront" class="pill-btn">Walk to East Promenade (春川東岸)</button>
+          <button type="button" id="btn-map-goto-hilltop" class="pill-btn">Climb to Hilltop Viewpoint (高見山展望台)</button>
+        </div>
+        <h3 style="font-size: 14px; margin-bottom: 8px; color: #e8a849;">Discovered Landmarks &amp; Neighborhood Spots (Click to Inspect)</h3>
+        <div id="map-landmarks-list"></div>
+      </div>
+    </div>
+
+    <!-- Modal: Pause Menu -->
+    <div id="modal-pause" class="modal-backdrop hidden">
+      <div class="modal-window" style="max-width: 460px;">
+        <div class="modal-header">
+          <h2>Paused (一時停止)</h2>
+        </div>
+        <div class="settings-grid">
+          <button type="button" id="btn-pause-resume" class="retro-btn retro-btn-primary">Resume Exploration (ゲームに戻る)</button>
+          <button type="button" id="btn-pause-save" class="retro-btn">Save Progress Now (記録する)</button>
+          <button type="button" id="btn-pause-settings" class="retro-btn">Atmosphere &amp; Audio Settings (設定)</button>
+          <button type="button" id="btn-pause-controls" class="retro-btn">Controls Guide (操作一覧)</button>
+          <button type="button" id="btn-pause-unstuck" class="retro-btn">Reset to Old Town Square (位置リセット)</button>
+          <button type="button" id="btn-pause-title" class="retro-btn">Return to Title Screen (タイトルへ)</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Modal: Settings -->
+    <div id="modal-settings" class="modal-backdrop hidden">
+      <div class="modal-window" style="max-width: 540px;">
+        <div class="modal-header">
+          <h2>Settings &amp; Atmosphere (環境設定)</h2>
+          <button type="button" id="btn-close-settings" class="retro-btn">Close</button>
+        </div>
+        <div class="settings-grid">
+          <div class="setting-row">
+            <span>Seasonal Theme (季節テーマ)</span>
+            <select id="select-setting-season" class="retro-btn" style="background:#182030;">
+              <option value="summer">Nostalgic Summer (夏・新緑)</option>
+              <option value="spring">Cherry Blossom Spring (春・桜吹雪)</option>
+              <option value="winter">Snowy Winter (冬・雪化粧)</option>
+            </select>
+          </div>
+          <div class="setting-row">
+            <span>Time of Day (時間帯)</span>
+            <select id="select-setting-tod" class="retro-btn" style="background:#182030;">
+              <option value="afternoon">Afternoon (昼下がり)</option>
+              <option value="sunset">Sunset (茜空)</option>
+              <option value="evening">Evening (宵闇)</option>
+              <option value="night">Night (夜更け)</option>
+            </select>
+          </div>
+          <div class="setting-row">
+            <span>Car Speed Boost Multiplier (<strong id="label-setting-carspeed">1.0x</strong>)</span>
+            <input id="input-setting-carspeed" type="range" min="1.0" max="3.5" step="0.25" value="1.0" />
+          </div>
+          <div class="setting-row">
+            <span>Automatic Time Progression</span>
+            <button type="button" id="btn-setting-autocycle-toggle" class="pill-btn">Auto Time Cycle: OFF</button>
+          </div>
+          <div class="setting-row">
+            <span>Weather / Rain Particles (雨エフェクト)</span>
+            <button type="button" id="btn-setting-rain-toggle" class="pill-btn">Rain Particles: OFF</button>
+          </div>
+          <div class="setting-row">
+            <span>Synthesizer &amp; Sound Mute</span>
+            <button type="button" id="btn-setting-mute-toggle" class="pill-btn">Active</button>
+          </div>
+          <div class="setting-row">
+            <span>Music Volume (<strong id="label-setting-volume">65%</strong>)</span>
+            <input id="input-setting-volume" type="range" min="0" max="1" step="0.05" value="0.65" />
+          </div>
+          <div class="setting-row">
+            <span>Ambient Sound Volume (<strong id="label-setting-ambient-volume">55%</strong>)</span>
+            <input id="input-setting-ambient-volume" type="range" min="0" max="1" step="0.05" value="0.55" />
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Modal: Controls -->
+    <div id="modal-controls" class="modal-backdrop hidden">
+      <div class="modal-window" style="max-width: 560px;">
+        <div class="modal-header">
+          <h2>Controls &amp; Exploration Guide (操作方法)</h2>
+          <button type="button" id="btn-close-controls" class="retro-btn">Close</button>
+        </div>
+        <div class="controls-grid">
+          <div class="setting-row"><strong>W / A / S / D or Arrow Keys</strong><span>Walk, Drive Car/Tank, Pilot Heli, or Sail Speedboat</span></div>
+          <div class="setting-row"><strong>Type CAR, BIKE, TANK, HELI, BOAT</strong><span>GTA Vice-Style Cheat Code: Instantly Summon &amp; Board Vehicle</span></div>
+          <div class="setting-row"><strong>F (while in Military Tank)</strong><span>Fire 105mm Tank Cannon (Sets building on fire; auto-restores in 30s)</span></div>
+          <div class="setting-row"><strong>Space / Shift (in Helicopter)</strong><span>Ascend / Descend Helicopter Altitude (Fly up to Mount Fuji!)</span></div>
+          <div class="setting-row"><strong>B / T</strong><span>Open Minecraft-Style Railway Track Builder [B] &amp; Place 3D Rail [T]</span></div>
+          <div class="setting-row"><strong>Hold Shift</strong><span>Run / Jog faster (when on foot)</span></div>
+          <div class="setting-row"><strong>Space</strong><span>Car Handbrake / Advance Dialogue</span></div>
+          <div class="setting-row"><strong>E (or Click Prompt)</strong><span>Enter Buildings, Use Elevators, Mirrors, Sit, Drive, Talk</span></div>
+          <div class="setting-row"><strong>C</strong><span>Open Character Wardrobe &amp; Outfits</span></div>
+          <div class="setting-row"><strong>Mouse Drag or Q / R</strong><span>Orbit 3rd-person camera angle</span></div>
+          <div class="setting-row"><strong>Mouse Wheel</strong><span>Zoom camera in / out</span></div>
+          <div class="setting-row"><strong>J / I / M / Esc</strong><span>Quests [J] • Inventory [I] • 3-Town Map [M] • Pause [Esc]</span></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Toast Container -->
+    <div id="toast-container"></div>
+  </div>
+
+  <script type="module" src="/src/main.ts"></script>
+</body>
+</html>

@@ -1,0 +1,20 @@
+{
+  "name": "natsukage-3d-exploration",
+  "version": "1.0.0",
+  "private": true,
+  "description": "NATSUKAGE (夏影) — A playable 3D anime exploration game set in a nostalgic 1970s–1990s Japanese town.",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "node build.mjs",
+    "preview": "vite preview"
+  },
+  "dependencies": {
+    "three": "^0.128.0"
+  },
+  "devDependencies": {
+    "@types/three": "^0.128.0",
+    "typescript": "^5.3.0",
+    "vite": "^5.0.0"
+  }
+}

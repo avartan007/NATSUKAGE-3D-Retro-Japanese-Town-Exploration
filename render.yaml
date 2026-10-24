@@ -1,0 +1,6 @@
+services:
+  - type: web
+    name: natsukage-3d-world
+    runtime: static
+    buildCommand: npm install && npm run build
+    staticPublishPath: ./dist
