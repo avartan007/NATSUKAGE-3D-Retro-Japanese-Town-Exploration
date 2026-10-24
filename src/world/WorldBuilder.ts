@@ -2786,6 +2786,17 @@ export class WorldBuilder {
       { id: 'bld_fuji_gate_tower_3', label: 'Mount Fuji Observatory Annex', x: -585, z: 38, w: 16, h: 22, d: 14, wall: '#292524', jp: '富士山麓天文館', en: 'FUJI OBSERVATORY HALL', neon: 0xf43f5e, bg: '#2d1018' },
       { id: 'bld_fuji_gate_tower_4', label: 'Ashi Lakeside Grand Ryokan', x: -585, z: -13.5, w: 16, h: 20, d: 13, wall: '#27272a', jp: '芦ノ湖グランド旅館', en: 'ASHI GRAND ONSEN', neon: 0xfacc15, bg: '#291f08' },
       { id: 'bld_fuji_gate_tower_5', label: 'Fuji West Trailhead Lodge', x: -625, z: 14.0, w: 15, h: 18, d: 12, wall: '#292524', jp: '富士登山口ロッジ', en: 'FUJI SUMMIT BASE CAMP', neon: 0x4ade80, bg: '#0d2618' },
+      // EXPANDED BEYOND MOUNTAINS - Vice City style district west of Fuji
+      { id: 'bld_fuji_ext_1', label: 'Kawaguchiko Vice Plaza Tower', x: -720, z: -42, w: 24, h: 72, d: 18, wall: '#182238', jp: '河口湖ヴァイスプラザ', en: 'KAWAGUCHIKO VICE PLAZA 72F', neon: 0xff4da6, bg: '#2d0e28' },
+      { id: 'bld_fuji_ext_2', label: 'Fuji West Bay Hotel & Casino', x: -720, z: 38, w: 24, h: 68, d: 18, wall: '#1c2438', jp: '富士西ベイカジノ', en: 'FUJI WEST BAY CASINO', neon: 0xf43f5e, bg: '#330d1e' },
+      { id: 'bld_fuji_ext_3', label: 'Mt. Fuji Cyber Media Tower', x: -780, z: 0, w: 22, h: 76, d: 16, wall: '#14243a', jp: '富士サイバータワー', en: 'FUJI CYBER MEGATOWER', neon: 0x38bdf8, bg: '#0c1f36' },
+      { id: 'bld_fuji_ext_4', label: 'Westlake Blues Arena', x: -780, z: -95, w: 28, h: 38, d: 24, wall: '#211832', jp: 'ウエストレイクブルースホール', en: 'WESTLAKE BLUES ARENA', neon: 0xf59e0b, bg: '#2b1d0a' },
+      { id: 'bld_fuji_ext_5', label: 'Fujikawa Financial Spire', x: -850, z: -48, w: 20, h: 82, d: 16, wall: '#141e33', jp: '富士川フィナンシャル', en: 'FUJIKAWA FINANCIAL SPIRE', neon: 0x60a5fa, bg: '#0d1b33' },
+      { id: 'bld_fuji_ext_6', label: 'Fujikawa Exchange Tower', x: -850, z: 48, w: 20, h: 78, d: 16, wall: '#182238', jp: '富士川証券タワー', en: 'FUJIKAWA EXCHANGE', neon: 0x4ade80, bg: '#0d261a' },
+      { id: 'bld_fuji_ext_7', label: 'Lakeside Vice Nightclub', x: -720, z: -118, w: 18, h: 36, d: 14, wall: '#2a1836', jp: 'レイクサイドクラブ86', en: 'LAKESIDE VICE NIGHTCLUB', neon: 0xff6ec7, bg: '#330e2b' },
+      { id: 'bld_fuji_ext_8', label: 'Kawaguchi Neon Shopping Plaza', x: -660, z: -95, w: 26, h: 34, d: 22, wall: '#1e293b', jp: '河口湖ネオンプラザ', en: 'KAWAGUCHI NEON MALL', neon: 0xfacc15, bg: '#292008' },
+      { id: 'bld_fuji_ext_9', label: 'West Fuji Condominiums', x: -900, z: 0, w: 22, h: 64, d: 18, wall: '#192a3d', jp: '西富士コンドミニアム', en: 'WEST FUJI CONDOS', neon: 0x38bdf8, bg: '#0f2438' },
+      { id: 'bld_fuji_ext_10', label: 'Fuji Bayside Marina Tower', x: -660, z: 95, w: 24, h: 58, d: 18, wall: '#1b243b', jp: '富士ベイマリーナタワー', en: 'FUJI BAYSIDE MARINA', neon: 0x2dd4bf, bg: '#0b2926' },
     ];
 
     viceTowers.forEach((vt, idx) => {
@@ -4257,6 +4268,29 @@ export class WorldBuilder {
       { startX: -560, endX: -360, startZ: -158, endZ: -158, speed: 1.7 },
       { startX: -458, endX: -458, startZ: -140, endZ: 140, speed: 1.8 },
       { startX: -462, endX: -462, startZ: 140, endZ: -140, speed: 1.7 },
+      // Ultra-dense crowds for Vice City vibe
+      { startX: 120, endX: 200, startZ: -5.5, endZ: -5.5, speed: 2.2 },
+      { startX: 200, endX: 120, startZ: 5.5, endZ: 5.5, speed: 2.1 },
+      { startX: -200, endX: -120, startZ: -5.5, endZ: -5.5, speed: 2.0 },
+      { startX: -120, endX: -200, startZ: 5.5, endZ: 5.5, speed: 1.9 },
+      { startX: 380, endX: 680, startZ: -5.6, endZ: -5.6, speed: 2.3 },
+      { startX: 680, endX: 380, startZ: 5.6, endZ: 5.6, speed: 2.2 },
+      { startX: -280, endX: -580, startZ: -5.6, endZ: -5.6, speed: 2.1 },
+      { startX: -580, endX: -280, startZ: 5.6, endZ: 5.6, speed: 2.0 },
+      { startX: 500, endX: 500, startZ: -200, endZ: 200, speed: 2.1 },
+      { startX: 504, endX: 504, startZ: 200, endZ: -200, speed: 2.0 },
+      { startX: 580, endX: 580, startZ: -180, endZ: 180, speed: 1.9 },
+      { startX: -400, endX: -400, startZ: -160, endZ: 160, speed: 2.0 },
+      { startX: -404, endX: -404, startZ: 160, endZ: -160, speed: 1.9 },
+      // Beyond mountains district crowds
+      { startX: -660, endX: -880, startZ: -5.5, endZ: -5.5, speed: 2.0 },
+      { startX: -880, endX: -660, startZ: 5.5, endZ: 5.5, speed: 1.9 },
+      { startX: -720, endX: -720, startZ: -150, endZ: 150, speed: 1.8 },
+      { startX: -780, endX: -780, startZ: 150, endZ: -150, speed: 1.9 },
+      { startX: -850, endX: -850, startZ: -120, endZ: 120, speed: 1.8 },
+      { startX: -900, endX: -900, startZ: 120, endZ: -120, speed: 1.7 },
+      { startX: -660, endX: -660, startZ: -60, endZ: -150, speed: 1.6 },
+      { startX: -720, endX: -780, startZ: -85, endZ: -85, speed: 1.7 },
     ];
 
     outdoorRoutes.forEach((r, idx) => {
