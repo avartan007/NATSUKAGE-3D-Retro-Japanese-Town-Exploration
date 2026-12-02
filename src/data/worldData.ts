@@ -1,8 +1,10 @@
 import {
   ActivityDefinition,
   CollectibleDefinition,
+  CurvedRoadArcDefinition,
   DistrictId,
   DistrictInfo,
+  ElevatedFlyoverDefinition,
   ElevatorBuildingDefinition,
   GameSaveData,
   InteriorDefinition,
@@ -18,6 +20,7 @@ import {
   RoundaboutDefinition,
   SeatDefinition,
   SideQuestDefinition,
+  StuntRampDefinition,
   TrainStationDefinition,
   WardrobeMirrorDefinition,
 } from '../types';
@@ -55,10 +58,10 @@ export const MOUNTAIN_PEAKS: MountainPeakDefinition[] = [
     color: 0x2b3d54,
     isSnowCapped: true,
   },
-  { id: "mtn_north_1", label: "Takamiyama North Ridge", x: -185, z: -265, baseRadius: 82, topRadius: 10, height: 48, color: 0x2b3e47 },
-  { id: "mtn_north_2", label: "Inari Back Mountain", x: -45, z: -268, baseRadius: 76, topRadius: 9, height: 44, color: 0x2d4249 },
-  { id: "mtn_north_3", label: "Chuo North Peak", x: 65, z: -272, baseRadius: 80, topRadius: 10, height: 46, color: 0x263842 },
-  { id: "mtn_north_4", label: "Harukawa Highland", x: 225, z: -268, baseRadius: 86, topRadius: 11, height: 52, color: 0x2f464d },
+  { id: "mtn_north_1", label: "Takamiyama North Ridge", x: -240, z: -430, baseRadius: 82, topRadius: 10, height: 52, color: 0x2b3e47 },
+  { id: "mtn_north_2", label: "Inari Back Mountain", x: -60, z: -445, baseRadius: 76, topRadius: 9, height: 48, color: 0x2d4249 },
+  { id: "mtn_north_3", label: "Chuo North Peak", x: 110, z: -440, baseRadius: 80, topRadius: 10, height: 50, color: 0x263842 },
+  { id: "mtn_north_4", label: "Harukawa Highland", x: 270, z: -430, baseRadius: 86, topRadius: 11, height: 56, color: 0x2f464d },
   { id: "mtn_saitama_n", label: "Saitama Chichibu Peak", x: 465, z: -340, baseRadius: 104, topRadius: 14, height: 64, color: 0x324b4a, isSnowCapped: true },
   { id: "mtn_south_1", label: "Minami South Hill", x: -135, z: 248, baseRadius: 74, topRadius: 9, height: 40, color: 0x2d4047 },
   { id: "mtn_south_2", label: "Gakuen South Ridge", x: 15, z: 252, baseRadius: 78, topRadius: 10, height: 42, color: 0x253640 },
@@ -167,42 +170,159 @@ export const ROUNDABOUTS: RoundaboutDefinition[] = [
     outerRadius: 15.0,
     islandRadius: 6.0,
   },
+  {
+    id: 'roundabout_palm_lagoon',
+    label: 'Palm Lagoon & Ferris Wheel Rotary',
+    x: 245,
+    z: 92,
+    outerRadius: 13.5,
+    islandRadius: 5.2,
+  },
+  {
+    id: 'roundabout_drivein_plaza',
+    label: 'Vice Sunset Drive-In Rotary',
+    x: 215,
+    z: -48,
+    outerRadius: 12.0,
+    islandRadius: 4.5,
+  },
+  {
+    id: 'roundabout_sakura_canal',
+    label: 'Sakura Canal Arch Rotary',
+    x: -245,
+    z: 48,
+    outerRadius: 12.5,
+    islandRadius: 4.8,
+  },
+];
+
+/**
+ * SWEEPING CURVED SCENIC LOOPS & COASTAL PARKWAYS
+ * Breaks the straight-line corridor with organic curved drives linking all zones
+ */
+export const CURVED_ROAD_ARCS: CurvedRoadArcDefinition[] = [
+  {
+    id: 'arc_palm_lagoon_loop',
+    label: 'Starfish Palm Lagoon Coastal Loop',
+    centerX: 245,
+    centerZ: 12,
+    radius: 108,
+    roadWidth: 8.6,
+    startAngle: 0.12,
+    endAngle: Math.PI - 0.12,
+    segments: 22,
+  },
+  {
+    id: 'arc_sunset_ridge_parkway',
+    label: 'Sunset Ridge North Winding Parkway',
+    centerX: 215,
+    centerZ: -12,
+    radius: 124,
+    roadWidth: 8.4,
+    startAngle: Math.PI + 0.14,
+    endAngle: Math.PI * 2 - 0.14,
+    segments: 24,
+  },
+  {
+    id: 'arc_fuji_lakeside_ring',
+    label: 'Fuji Sakura Canal & Lakeside Ring',
+    centerX: -245,
+    centerZ: 4,
+    radius: 106,
+    roadWidth: 8.2,
+    startAngle: 0.12,
+    endAngle: Math.PI * 2 - 0.12,
+    segments: 28,
+  },
+  {
+    id: 'arc_vice_bay_corniche',
+    label: 'Vice Bay Ocean Corniche Curve',
+    centerX: 600,
+    centerZ: 0,
+    radius: 158,
+    roadWidth: 9.0,
+    startAngle: -Math.PI * 0.44,
+    endAngle: Math.PI * 0.44,
+    segments: 20,
+  },
+];
+
+/**
+ * DRIVABLE ELEVATED HIGHWAY FLYOVERS (OVERPASSES)
+ * Physically traversable via PlayerController.computeGroundHeight(x, z)
+ */
+export const ELEVATED_FLYOVERS: ElevatedFlyoverDefinition[] = [
+  {
+    id: 'flyover_central_harukawa',
+    label: 'Harukawa Elevated Skyway Overpass',
+    minX: -12,
+    maxX: 138,
+    z: -28,
+    width: 8.4,
+    rampLength: 26,
+    deckHeight: 7.4,
+  },
+  {
+    id: 'flyover_saitama_neon',
+    label: 'Saitama Vice Neon Bayshore Flyover',
+    minX: 356,
+    maxX: 558,
+    z: 20,
+    width: 9.0,
+    rampLength: 28,
+    deckHeight: 8.0,
+  },
+];
+
+/**
+ * PLAYABLE GTA VICE CITY STUNT JUMPS
+ * Drive onto any ramp at speed for real air-time & Insane Stunt Cash Bonus!
+ */
+export const STUNT_RAMPS: StuntRampDefinition[] = [
+  { id: 'stunt_harukawa_river', label: 'Harukawa River Leap', x: 56, z: 8.5, width: 5.2, length: 13.0, height: 3.8, yaw: Math.PI / 2, accentHex: 0x00f5d4 },
+  { id: 'stunt_downtown_plaza', label: 'Downtown Neon Launch', x: -24, z: -26, width: 5.2, length: 12.0, height: 3.4, yaw: Math.PI / 2, accentHex: 0xff2e93 },
+  { id: 'stunt_drivein_jump', label: 'Sunset Drive-In Jump', x: 185, z: -18, width: 5.4, length: 13.0, height: 3.8, yaw: Math.PI / 2, accentHex: 0xffb833 },
+  { id: 'stunt_lagoon_pier', label: 'Palm Lagoon Pier Jump', x: 245, z: 68, width: 5.2, length: 12.5, height: 3.6, yaw: 0, accentHex: 0x00f5d4 },
+  { id: 'stunt_saitama_blvd', label: 'Saitama Vice Boulevard Jump', x: 432, z: -8.5, width: 5.4, length: 13.5, height: 4.0, yaw: Math.PI / 2, accentHex: 0xff2e93 },
+  { id: 'stunt_marina_pier', label: 'Vice Bay Marina Sea Jump', x: 662, z: 8.5, width: 5.4, length: 13.5, height: 4.2, yaw: Math.PI / 2, accentHex: 0x38bdf8 },
+  { id: 'stunt_fuji_canal', label: 'Sakura Canal Bridge Jump', x: -218, z: 8.5, width: 5.2, length: 12.5, height: 3.6, yaw: -Math.PI / 2, accentHex: 0xff6b6b },
+  { id: 'stunt_saitama_south', label: 'Omiya Drift Ramp', x: 492, z: 96, width: 5.2, length: 12.5, height: 3.6, yaw: 0, accentHex: 0xa855f7 },
 ];
 
 export const OUTFITS: OutfitDefinition[] = [
   {
     id: 'outfit_casual_retro',
-    nameEn: '1984 Retro Casual Jacket',
-    nameJp: '昭和レトロ・ストリートジャケット',
+    nameEn: '1986 Sunset Palm Hawaiian Shirt',
+    nameJp: 'サンセット・ハワイアンシャツ ’86',
     category: 'casual',
     garmentStyle: 'casual',
-    eraTag: '1984 • Amber Windbreaker & Denim',
-    description: 'Natsuki’s signature golden-amber windbreaker over a crimson collar tee, Indigo denim jeans, and portable Walkman headphones.',
+    eraTag: '1986 • Teal Palm Hawaiian Shirt & Denim',
+    description: 'Iconic 1986 Vice City teal Hawaiian palm-print shirt with open collar, gold chain, classic blue denim jeans, and white sneakers.',
     palette: {
-      hair: '#1e2436',
-      top: '#e8b959',
-      bottom: '#2c466e',
-      accent: '#d9534f',
-      skin: '#f6d5be',
+      hair: '#1c1917',
+      top: '#18a8b8',
+      bottom: '#2a528a',
+      accent: '#ff4da6',
+      skin: '#e8b996',
     },
-    accessory: 'headphones',
+    accessory: 'glasses',
   },
   {
     id: 'outfit_summer_breeze',
-    nameEn: 'Midsummer Polo & Shorts',
-    nameJp: '夏休み・半袖シャツとハーフパンツ',
+    nameEn: 'Mr. Vice White Linen Suit & Cyan Tee',
+    nameJp: 'マイアミ・ホワイトスーツ＆シアンT',
     category: 'summer',
-    garmentStyle: 'summer_shorts',
-    eraTag: '1983 • Breathable Cotton & Sun Cap',
-    description: 'Light sky-blue summer shirt with rolled sleeves, khaki walking shorts, and a sporty sun visor cap for hot August afternoons.',
+    garmentStyle: 'casual',
+    eraTag: '1986 • Ocean Drive Pastel Suit',
+    description: 'Crisp 1986 Ocean Drive white pastel blazer over a neon cyan T-shirt with white trousers and aviator shades.',
     palette: {
-      hair: '#1e2436',
-      top: '#7ce8ff',
-      bottom: '#c8b08a',
-      accent: '#e05a47',
-      skin: '#f6d5be',
+      hair: '#1c1917',
+      top: '#f4f6fa',
+      bottom: '#e8edf5',
+      accent: '#00e5d4',
+      skin: '#e8b996',
     },
-    accessory: 'cap',
+    accessory: 'glasses',
   },
   {
     id: 'outfit_school_uniform',
@@ -2273,7 +2393,7 @@ export const COLLECTIBLES: CollectibleDefinition[] = [
     position: { x: 13.5, y: 0.55, z: -10.5 },
     year: '1986',
     description:
-      'An instant Polaroid snapshot tucked beside the back-alley neon transformer. Shows three friends grinning around an OutRun cabinet.',
+      'An instant photo snapshot tucked beside the back-alley neon transformer. Shows three friends grinning around a Highway Turbo cabinet.',
     memoryQuote:
       '“9,999,990 PTS — Initials: M.H. Written in silver marker along the white border.”',
   },

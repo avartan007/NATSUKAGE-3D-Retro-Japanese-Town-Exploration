@@ -1,5 +1,6 @@
 import {
   COLLECTIBLES,
+  ELEVATED_FLYOVERS,
   ELEVATOR_BUILDINGS,
   INTERIORS,
   LANDMARKS,
@@ -7,6 +8,7 @@ import {
   NPCS,
   OUTFITS,
   SEATS,
+  STUNT_RAMPS,
   TRAIN_STATIONS,
   WARDROBE_MIRRORS,
   WORLD_ACTIVITIES,
@@ -26,9 +28,15 @@ import {
   TrainStationId,
   Vec3,
   VehicleType,
+  WeaponId,
 } from '../types';
 import { AudioSystem } from './AudioSystem';
-import { ProceduralTextures } from './ProceduralTextures';
+import {
+  animateViceCharacter,
+  buildViceCharacterRig,
+  equipViceCharacterWeapon,
+  ViceCharacterRig,
+} from './ViceCharacterBuilder';
 
 export type TrainJourneyState =
   | 'none'
@@ -60,6 +68,10 @@ export class PlayerController {
   public activeSeatId: string | null = null;
   public activeVehicle: VehicleType | null = null;
   public vehicleSpeed = 0;
+  public vehicleVelY = 0;
+  private stuntAirTime = 0;
+  private stuntPeakHeight = 0;
+  public onStuntJumpComplete?: (airTimeSec: number, peakH: number, bonusCash: number) => void;
   public carSpeedMultiplier = 1.0;
   public heliClimbInput = 0;
   public selectedRailPiece: RailPieceType = "straight";
@@ -85,16 +97,17 @@ export class PlayerController {
   public diagnostics: InteractionRegistryDiagnostics | null = null;
   private lastTransitionTime = 0;
 
-  public sprite: THREE.Sprite;
+  public sprite: THREE.Object3D;
+  public characterRig: ViceCharacterRig;
   private shadowMesh: THREE.Mesh;
+  private activeWeaponId: WeaponId | null = 'fists';
+  public onVehicleWheelRadio?: (delta: number) => void;
 
   private keysPressed: Set<string> = new Set();
   private touchMoveVector = { x: 0, z: 0 };
 
   private stepTimer = 0;
   private animTimer = 0;
-  private animPhase = 0;
-  private facingLeft = false;
 
   private isPointerDragging = false;
   private lastPointerX = 0;
@@ -111,11 +124,9 @@ export class PlayerController {
     this.camera = camera;
     this.audio = audio;
 
-    const tex = this.buildPlayerSpriteTexture(0, false);
-    const mat = new THREE.SpriteMaterial({ map: tex, transparent: true });
-    this.sprite = new THREE.Sprite(mat);
-    this.sprite.scale.set(2.2, 3.0, 1);
-    this.scene.add(this.sprite);
+    this.characterRig = this.createPlayerRig(this.currentOutfit);
+    this.sprite = this.characterRig.root;
+    this.scene.add(this.characterRig.root);
 
     this.shadowMesh = new THREE.Mesh(
       new THREE.RingGeometry(0.01, 0.62, 16),
@@ -134,23 +145,34 @@ export class PlayerController {
     this.scene.add(this.shadowMesh);
   }
 
-  private buildPlayerSpriteTexture(stepPhase: number, facingLeft: boolean): THREE.CanvasTexture {
-    const outfit = this.currentOutfit || OUTFITS[0];
-    return ProceduralTextures.createCharacterSpriteTexture(
-      `player_${outfit.id}`,
-      outfit.palette,
-      outfit.accessory,
-      stepPhase,
-      facingLeft,
-      outfit.garmentStyle
-    );
+  private createPlayerRig(outfit: OutfitDefinition): ViceCharacterRig {
+    const rig = buildViceCharacterRig({
+      palette: outfit.palette,
+      garmentStyle: outfit.garmentStyle,
+      accessory: outfit.id === 'outfit_casual_retro' ? 'shades' : outfit.accessory,
+      hawaiianShirt: outfit.id === 'outfit_casual_retro',
+      isPlayer: true,
+      scale: 1.08,
+    });
+    equipViceCharacterWeapon(rig, this.activeWeaponId);
+    return rig;
+  }
+
+  public setWeaponVisual(weaponId: WeaponId | null): void {
+    this.activeWeaponId = weaponId;
+    equipViceCharacterWeapon(this.characterRig, weaponId);
   }
 
   public setOutfit(outfitId: OutfitId): void {
     const found = OUTFITS.find((o) => o.id === outfitId) || OUTFITS[0];
     this.currentOutfit = found;
-    this.sprite.material.map = this.buildPlayerSpriteTexture(this.animPhase, this.facingLeft);
-    this.sprite.material.needsUpdate = true;
+    const wasVisible = this.characterRig.root.visible;
+    this.scene.remove(this.characterRig.root);
+    this.characterRig = this.createPlayerRig(found);
+    this.characterRig.root.visible = wasVisible;
+    this.sprite = this.characterRig.root;
+    this.scene.add(this.characterRig.root);
+    this.syncMeshes();
   }
 
   public validateInteractionRegistry(colliders: ColliderBox[]): InteractionRegistryDiagnostics {
@@ -241,7 +263,10 @@ export class PlayerController {
       this.tankPos = { ...state.tankState };
     }
     if (state.helicopterState) {
-      this.helicopterPos = { ...state.helicopterState };
+      this.helicopterPos = {
+        ...state.helicopterState,
+        y: state.helicopterState.y ?? 0,
+      };
     }
     if (state.boatState) {
       this.boatPos = { ...state.boatState };
@@ -332,7 +357,9 @@ export class PlayerController {
     }
 
     this.cameraYaw = 0;
-    this.cameraPitch = 0.42;
+    this.cameraPitch = 0.2;
+    this.activeInteriorId = interiorId;
+    this.isIndoorsCamera = !def.isRooftopOpenAir;
     this.setPosition({ ...def.spawnPos }, Math.PI, interiorId);
     return true;
   }
@@ -401,8 +428,7 @@ export class PlayerController {
     this.isMoving = false;
     this.position = { ...seat.position };
     this.rotationY = seat.facingYaw;
-    this.animPhase = 3;
-    this.sprite.material.map = this.buildPlayerSpriteTexture(3, this.facingLeft);
+    animateViceCharacter(this.characterRig, this.animTimer, false, false, true, false);
     this.syncMeshes();
     this.updateCamera(1.0);
     return true;
@@ -412,8 +438,7 @@ export class PlayerController {
     if (!this.activeSeatId) return false;
     const seat = SEATS.find((s) => s.id === this.activeSeatId);
     this.activeSeatId = null;
-    this.animPhase = 0;
-    this.sprite.material.map = this.buildPlayerSpriteTexture(0, this.facingLeft);
+    animateViceCharacter(this.characterRig, this.animTimer, false, false, false, false);
     if (seat) {
       this.position = { ...seat.dismountPos };
     }
@@ -743,8 +768,7 @@ export class PlayerController {
     this.trainSpeed = 0;
 
     this.position = { x: this.trainX - 4.0, y: 0.68, z: this.trainZ };
-    this.animPhase = 3;
-    this.sprite.material.map = this.buildPlayerSpriteTexture(3, false);
+    animateViceCharacter(this.characterRig, this.animTimer, false, false, true, false);
     this.syncMeshes();
     this.updateCamera(1.0);
     return true;
@@ -770,8 +794,7 @@ export class PlayerController {
     this.trainState = 'none';
     this.destinationStationId = null;
     this.trainSpeed = 0;
-    this.animPhase = 0;
-    this.sprite.material.map = this.buildPlayerSpriteTexture(0, false);
+    animateViceCharacter(this.characterRig, this.animTimer, false, false, false, false);
 
     if (wasCustomTour) {
       this.position = {
@@ -837,6 +860,10 @@ export class PlayerController {
       this.isPointerDragging = false;
     };
     const onWheel = (e: WheelEvent) => {
+      if (this.activeVehicle && this.onVehicleWheelRadio && Math.abs(e.deltaY) > 4) {
+        this.onVehicleWheelRadio(e.deltaY > 0 ? 1 : -1);
+        return;
+      }
       this.cameraDistance = Math.max(6.2, Math.min(26.0, this.cameraDistance + e.deltaY * 0.008));
     };
 
@@ -856,6 +883,35 @@ export class PlayerController {
   public computeGroundHeight(x: number, z: number, interiorId: InteriorId | null = null): number {
     if (interiorId) return 0.0;
 
+    let bestY = 0.0;
+
+    // 0a. Drivable Elevated Highway Flyovers (Overpasses)
+    for (const fly of ELEVATED_FLYOVERS) {
+      if (x >= fly.minX && x <= fly.maxX && Math.abs(z - fly.z) <= fly.width * 0.54) {
+        let flyH = fly.deckHeight;
+        if (x < fly.minX + fly.rampLength) {
+          flyH = ((x - fly.minX) / fly.rampLength) * fly.deckHeight;
+        } else if (x > fly.maxX - fly.rampLength) {
+          flyH = ((fly.maxX - x) / fly.rampLength) * fly.deckHeight;
+        }
+        bestY = Math.max(bestY, Math.max(0, flyH));
+      }
+    }
+
+    // 0b. Playable GTA Vice City Stunt Ramps
+    for (const ramp of STUNT_RAMPS) {
+      const dx = x - ramp.x;
+      const dz = z - ramp.z;
+      const sinY = Math.sin(ramp.yaw);
+      const cosY = Math.cos(ramp.yaw);
+      const localFwd = dx * sinY + dz * cosY;
+      const localSide = dx * cosY - dz * sinY;
+      if (Math.abs(localSide) <= ramp.width * 0.56 && Math.abs(localFwd) <= ramp.length * 0.52) {
+        const t = Math.max(0, Math.min(1, (localFwd + ramp.length * 0.5) / ramp.length));
+        bestY = Math.max(bestY, t * ramp.height);
+      }
+    }
+
     // 1. Check all solid 3D climbable mountains (Mount Fuji + all 11 scenic mountain peaks)
     let maxMtnHeight = 0.0;
     for (const mp of MOUNTAIN_PEAKS) {
@@ -870,7 +926,10 @@ export class PlayerController {
       }
     }
     if (maxMtnHeight > 0.05) {
-      return maxMtnHeight;
+      return Math.max(bestY, maxMtnHeight);
+    }
+    if (bestY > 0.05) {
+      return bestY;
     }
 
     // 2. Takamiyama Hilltop Viewpoint ramp & plateau
@@ -975,6 +1034,8 @@ export class PlayerController {
     onTrainArrival?: (stationId: TrainStationId) => void
   ): void {
     const currentInterior = state ? state.currentInterior : null;
+    this.activeInteriorId = currentInterior;
+    this.isIndoorsCamera = Boolean(currentInterior && INTERIORS[currentInterior] && !INTERIORS[currentInterior].isRooftopOpenAir);
     this.carSpeedMultiplier = state?.settings?.carSpeedMultiplier || 1.0;
 
     if (
@@ -1035,13 +1096,12 @@ export class PlayerController {
     }
 
     const len = Math.hypot(inputX, inputZ);
+    const isHoldingGun = Boolean(this.activeWeaponId && this.activeWeaponId !== 'fists');
+    this.animTimer += dt;
     if (len > 0.01) {
       inputX /= len;
       inputZ /= len;
       this.isMoving = true;
-
-      if (inputX < -0.1) this.facingLeft = true;
-      else if (inputX > 0.1) this.facingLeft = false;
 
       const sinY = Math.sin(this.cameraYaw);
       const cosY = Math.cos(this.cameraYaw);
@@ -1073,21 +1133,12 @@ export class PlayerController {
         this.audio.playFootstep(this.isRunning);
       }
 
-      this.animTimer += dt * (this.isRunning ? 11 : 7);
-      const nextPhase = (Math.floor(this.animTimer) % 2) + 1;
-      if (nextPhase !== this.animPhase) {
-        this.animPhase = nextPhase;
-        this.sprite.material.map = this.buildPlayerSpriteTexture(this.animPhase, this.facingLeft);
-      }
+      animateViceCharacter(this.characterRig, this.animTimer, true, this.isRunning, false, isHoldingGun);
     } else {
       this.isMoving = false;
       this.moveLeadX += (0 - this.moveLeadX) * Math.min(1, dt * 5);
       this.moveLeadZ += (0 - this.moveLeadZ) * Math.min(1, dt * 5);
-
-      if (this.animPhase !== 0) {
-        this.animPhase = 0;
-        this.sprite.material.map = this.buildPlayerSpriteTexture(0, this.facingLeft);
-      }
+      animateViceCharacter(this.characterRig, this.animTimer, false, false, false, isHoldingGun);
     }
 
     const targetY = this.computeGroundHeight(this.position.x, this.position.z, currentInterior);
@@ -1199,28 +1250,28 @@ export class PlayerController {
       return;
     }
 
-    const mult = vType === 'car' ? this.carSpeedMultiplier : 1.0;
+    const mult = vType === 'car' || vType === 'tank' ? this.carSpeedMultiplier : 1.0;
     const maxForwardSpeed =
       vType === 'car'
-        ? 19.5 * mult
+        ? 22.0 * mult
         : vType === 'tank'
-          ? 13.5
+          ? 29.0 * Math.sqrt(mult)
           : vType === 'boat'
-            ? 25.0
-            : 10.8;
+            ? 27.5
+            : 11.5;
     const maxReverseSpeed =
-      vType === 'car' ? -7.5 * mult : vType === 'tank' ? -5.5 : vType === 'boat' ? -8.0 : -3.5;
+      vType === 'car' ? -8.5 * mult : vType === 'tank' ? -12.5 : vType === 'boat' ? -9.0 : -4.0;
     const accelRate =
       vType === 'car'
-        ? 17.5 * Math.sqrt(mult)
+        ? 21.0 * Math.sqrt(mult)
         : vType === 'tank'
-          ? 12.0
+          ? 24.0
           : vType === 'boat'
-            ? 18.0
-            : 11.0;
-    const brakeRate = vType === 'car' ? 28.0 : 18.0;
-    const dragRate = vType === 'boat' ? 3.5 : 5.2;
-    const baseSteerRate = vType === 'tank' ? 1.85 : vType === 'car' ? 2.15 : 2.55;
+            ? 20.0
+            : 12.0;
+    const brakeRate = vType === 'car' ? 30.0 : vType === 'tank' ? 24.0 : 18.0;
+    const dragRate = vType === 'boat' ? 3.5 : 5.0;
+    const baseSteerRate = vType === 'tank' ? 2.15 : vType === 'car' ? 2.25 : 2.55;
 
     let throttle = 0;
     let steer = 0;
@@ -1293,15 +1344,43 @@ export class PlayerController {
       this.vehicleSpeed *= 0.45;
     }
 
+    const prevGroundH = vType === 'boat' ? 0.08 : this.computeGroundHeight(vState.x, vState.z, null);
     vState.x = resolved.x;
     vState.z = resolved.z;
 
     this.position.x = vState.x;
     this.position.z = vState.z;
-    this.position.y =
-      vType === 'boat'
-        ? 0.08
-        : this.computeGroundHeight(vState.x, vState.z, null) + (vType === 'bicycle' ? 0.25 : 0);
+    const bikeOff = vType === 'bicycle' ? 0.25 : 0;
+    const targetGroundH =
+      vType === 'boat' ? 0.08 : this.computeGroundHeight(vState.x, vState.z, null) + bikeOff;
+
+    if (vType !== 'boat') {
+      const climbedRamp = targetGroundH - (prevGroundH + bikeOff) > 0.08;
+      if (climbedRamp && Math.abs(this.vehicleSpeed) > 9.5) {
+        this.vehicleVelY = Math.max(this.vehicleVelY, Math.min(14.5, Math.abs(this.vehicleSpeed) * 0.42));
+      }
+      if (this.position.y > targetGroundH + 0.08 || this.vehicleVelY > 0.1) {
+        this.vehicleVelY -= 21.5 * dt;
+        this.position.y += this.vehicleVelY * dt;
+        this.stuntAirTime += dt;
+        this.stuntPeakHeight = Math.max(this.stuntPeakHeight, this.position.y - targetGroundH);
+        if (this.position.y <= targetGroundH) {
+          this.position.y = targetGroundH;
+          if (this.stuntAirTime >= 0.45 && this.stuntPeakHeight >= 1.6 && this.onStuntJumpComplete) {
+            const bonus = Math.round(250 + this.stuntAirTime * 400 + this.stuntPeakHeight * 80);
+            this.onStuntJumpComplete(this.stuntAirTime, this.stuntPeakHeight, bonus);
+          }
+          this.vehicleVelY = 0;
+          this.stuntAirTime = 0;
+          this.stuntPeakHeight = 0;
+        }
+      } else {
+        this.position.y = targetGroundH;
+        this.vehicleVelY = 0;
+      }
+    } else {
+      this.position.y = 0.08;
+    }
     this.rotationY = vState.rotationY;
 
     if (Math.abs(this.vehicleSpeed) > 0.8 && !this.isPointerDragging) {
@@ -1319,6 +1398,11 @@ export class PlayerController {
     if (vType === 'car' && world?.carMeshGroup) {
       world.carMeshGroup.position.set(vState.x, this.position.y, vState.z);
       world.carMeshGroup.rotation.y = vState.rotationY;
+      // Tactile suspension roll when steering & nose pitch when jumping or braking
+      const targetRoll = -steer * Math.min(1, Math.abs(this.vehicleSpeed) / 14) * 0.085;
+      const targetPitch = this.vehicleVelY !== 0 ? -Math.max(-0.26, Math.min(0.28, this.vehicleVelY * 0.022)) : (handbrake ? 0.055 : 0);
+      world.carMeshGroup.rotation.z += (targetRoll - world.carMeshGroup.rotation.z) * Math.min(1, dt * 8);
+      world.carMeshGroup.rotation.x += (targetPitch - world.carMeshGroup.rotation.x) * Math.min(1, dt * 8);
       if (world.carWheelMeshes) {
         world.carWheelMeshes.forEach((w) => {
           w.rotation.x += this.vehicleSpeed * dt * 2.2;
@@ -1403,32 +1487,70 @@ export class PlayerController {
   }
 
   private syncMeshes(): void {
-    this.sprite.position.set(this.position.x, this.position.y + 1.44, this.position.z);
+    this.characterRig.root.position.set(this.position.x, this.position.y, this.position.z);
+    this.characterRig.root.rotation.y = this.rotationY;
     this.shadowMesh.position.set(this.position.x, this.position.y + 0.075, this.position.z);
   }
 
+  public isIndoorsCamera = false;
+  public activeInteriorId: InteriorId | null = null;
+
   public updateCamera(lerpAlpha: number): void {
     const isHeli = this.activeVehicle === "helicopter";
-    const activeDist = isHeli
-      ? this.cameraDistance + 8.5
-      : this.activeVehicle === "tank"
-        ? this.cameraDistance + 3.8
-        : this.activeVehicle === "car" || this.activeVehicle === "boat"
-          ? this.cameraDistance + 2.4
-          : this.trainState !== "none"
-            ? 8.2
-            : this.cameraDistance;
-    const effectivePitch = isHeli ? Math.max(0.38, this.cameraPitch) : this.cameraPitch;
+    const activeDist = this.isIndoorsCamera
+      ? Math.min(this.cameraDistance, 4.4)
+      : isHeli
+        ? this.cameraDistance + 8.5
+        : this.activeVehicle === "tank"
+          ? this.cameraDistance + 3.8
+          : this.activeVehicle === "car" || this.activeVehicle === "boat"
+            ? this.cameraDistance + 2.4
+            : this.trainState !== "none"
+              ? 8.2
+              : this.cameraDistance;
+    const effectivePitch = this.isIndoorsCamera
+      ? Math.max(0.14, Math.min(0.28, this.cameraPitch))
+      : isHeli
+        ? Math.max(0.38, this.cameraPitch)
+        : this.cameraPitch;
     const horizontalDist = activeDist * Math.cos(effectivePitch);
-    const verticalOffset = activeDist * Math.sin(effectivePitch) + (isHeli ? 4.2 : 1.65);
+    const verticalOffset = activeDist * Math.sin(effectivePitch) + (isHeli ? 4.2 : this.isIndoorsCamera ? 1.55 : 1.65);
 
-    const desiredX = this.position.x + Math.sin(this.cameraYaw) * horizontalDist;
-    const desiredZ = this.position.z + Math.cos(this.cameraYaw) * horizontalDist;
-    const desiredY = this.position.y + verticalOffset;
+    let desiredX = this.position.x + Math.sin(this.cameraYaw) * horizontalDist;
+    let desiredZ = this.position.z + Math.cos(this.cameraYaw) * horizontalDist;
+    let desiredY = this.position.y + verticalOffset;
+
+    // Strictly clamp camera inside enclosed 3D room bounds (authentic GTA Vice City indoor camera)
+    if (this.isIndoorsCamera && this.activeInteriorId && INTERIORS[this.activeInteriorId]) {
+      const def = INTERIORS[this.activeInteriorId];
+      const pad = 0.65;
+      desiredX = Math.max(
+        def.roomCenter.x - def.roomSize.width / 2 + pad,
+        Math.min(def.roomCenter.x + def.roomSize.width / 2 - pad, desiredX)
+      );
+      desiredZ = Math.max(
+        def.roomCenter.z - def.roomSize.depth / 2 + pad,
+        Math.min(def.roomCenter.z + def.roomSize.depth / 2 - pad, desiredZ)
+      );
+      desiredY = Math.min(def.roomCenter.y + def.roomSize.height - 0.55, Math.max(1.4, desiredY));
+    }
 
     this.camera.position.x += (desiredX - this.camera.position.x) * lerpAlpha;
     this.camera.position.y += (desiredY - this.camera.position.y) * lerpAlpha;
     this.camera.position.z += (desiredZ - this.camera.position.z) * lerpAlpha;
+
+    // Dynamic speed-sensitive FOV (52° at rest -> 63° at top speed) for real sense of velocity
+    const targetFov = this.isIndoorsCamera
+      ? 50
+      : this.activeVehicle
+        ? 52 + Math.min(11, (Math.abs(this.vehicleSpeed) / 38) * 11)
+        : this.isRunning && this.isMoving
+          ? 54.5
+          : 52;
+    if (Math.abs(this.camera.fov - targetFov) > 0.05) {
+      this.camera.fov += (targetFov - this.camera.fov) * Math.min(1, lerpAlpha * 0.65);
+      this.camera.updateProjectionMatrix();
+    }
 
     const targetLookX = this.position.x + this.moveLeadX;
     // When airborne in the Helicopter, look slightly downward past the rotor so the 3D city & mountains below are clearly visible!

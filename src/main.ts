@@ -4,6 +4,7 @@ import { AtmosphereSystem } from './systems/AtmosphereSystem';
 import { AudioSystem } from './systems/AudioSystem';
 import { PlayerController } from './systems/PlayerController';
 import { ensureThreeAvailable } from './systems/ThreeFallback';
+import { ViceSystems } from './systems/ViceSystems';
 import { UIManager } from './ui/UIManager';
 import { WorldBuilder } from './world/WorldBuilder';
 
@@ -16,6 +17,7 @@ export class NatsukageGame {
   public world: WorldBuilder;
   public atmosphere: AtmosphereSystem;
   public player: PlayerController;
+  public vice: ViceSystems;
   public ui: UIManager;
 
   private clock: THREE.Clock;
@@ -30,7 +32,6 @@ export class NatsukageGame {
     this.audio = new AudioSystem();
 
     this.scene = new THREE.Scene();
-    // Raised near plane (0.75) and expanded far plane (2400) + logarithmicDepthBuffer to eliminate Z-fighting
     this.camera = new THREE.PerspectiveCamera(
       52,
       Math.max(1, window.innerWidth) / Math.max(1, window.innerHeight),
@@ -61,11 +62,15 @@ export class NatsukageGame {
 
     this.renderer.setSize(window.innerWidth, window.innerHeight);
     if (this.renderer.setPixelRatio) {
-      this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+      this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.75));
     }
     if (this.renderer.shadowMap) {
       this.renderer.shadowMap.enabled = true;
       this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    }
+    if ('toneMapping' in this.renderer && THREE.ACESFilmicToneMapping !== undefined) {
+      this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+      this.renderer.toneMappingExposure = 1.18;
     }
 
     this.world = new WorldBuilder(this.scene);
@@ -82,6 +87,32 @@ export class NatsukageGame {
     });
     this.ui.collidersRef = this.world.colliders;
     this.ui.worldRef = this.world;
+
+    this.vice = new ViceSystems(this.scene, this.audio, {
+      onToast: (msg, kind) => this.ui.showToast(msg, kind || 'info'),
+      onBanner: (title, subtitle, theme) => this.ui.showViceOverlayBanner(title, subtitle, theme),
+      onRespawnPlayer: (rx, rz) => {
+        this.player.recoverToSafePosition(this.state);
+        this.player.setPosition({ x: rx, y: 0, z: rz }, 0, null);
+        this.ui.hideViceOverlayBanner();
+      },
+    });
+    this.ui.viceRef = this.vice;
+    this.player.onVehicleWheelRadio = (delta: number) => {
+      const track = delta > 0 ? this.audio.nextTrack() : this.audio.prevTrack();
+      this.state.setRadioTrackIndex(this.audio.currentTrackIndex);
+      this.ui.showToast(`📻 VICE FM: ${track.titleEn}`, 'info');
+      this.ui.updateLiveHud();
+    };
+    this.player.onStuntJumpComplete = (airTimeSec: number, peakH: number, bonusCash: number) => {
+      this.vice.cash += bonusCash;
+      this.audio.playPickupChime();
+      this.ui.showToast(
+        `INSANE STUNT BONUS! Air: ${airTimeSec.toFixed(1)}s • Height: ${peakH.toFixed(1)}m • +$${bonusCash}`,
+        'quest'
+      );
+      this.ui.updateLiveHud();
+    };
 
     this.clock = new THREE.Clock();
   }
@@ -125,6 +156,14 @@ export class NatsukageGame {
     const canvas = document.getElementById('game-canvas');
     if (canvas) {
       this.cleanupFns.push(this.player.attachPointerOrbit(canvas));
+      const onContextMenu = (e: MouseEvent) => {
+        if (!this.ui.isTitleScreenOpen && this.ui.activeModal === 'none' && !this.ui.isDialogueOpen) {
+          e.preventDefault();
+          this.fireActiveWeaponOrCannon();
+        }
+      };
+      canvas.addEventListener('contextmenu', onContextMenu);
+      this.cleanupFns.push(() => canvas.removeEventListener('contextmenu', onContextMenu));
     }
 
     const onPointerUnlockAudio = () => {
@@ -168,6 +207,22 @@ export class NatsukageGame {
     this.rafId = window.requestAnimationFrame(animate);
   }
 
+  public fireActiveWeaponOrCannon(): void {
+    if (this.player.activeVehicle === 'tank') {
+      this.ui.triggerTankCannonFire();
+      this.vice.triggerTankBlast(
+        this.player.tankPos.x,
+        this.player.position.y,
+        this.player.tankPos.z,
+        this.player.tankPos.rotationY,
+        this.world
+      );
+      this.vice.shakeTrauma = Math.min(1, this.vice.shakeTrauma + 0.85);
+      return;
+    }
+    this.vice.fireCurrentWeapon(this.player.position, this.player.rotationY, this.world);
+  }
+
   public syncAtmosphereAndAudio(instant: boolean = false): void {
     const s = this.state.data.settings;
     this.atmosphere.setSeason(s.season || 'summer');
@@ -201,7 +256,7 @@ export class NatsukageGame {
       const camZ = 18 + Math.sin(elapsed * 0.14) * 44;
       this.camera.position.set(camX, 17.5, camZ);
       this.camera.lookAt(-12, 3.0, 0);
-    } else {
+    } else if (this.vice.playerStatus === 'alive') {
       this.player.update(
         dt,
         this.world.colliders,
@@ -219,6 +274,17 @@ export class NatsukageGame {
           }
         }
       );
+    }
+
+    const isPausedOrTitle = this.ui.isTitleScreenOpen || this.ui.activeModal !== 'none';
+    this.vice.update(dt, elapsed, this.player, this.world, this.state, isPausedOrTitle);
+    this.player.setWeaponVisual(this.vice.currentWeapon);
+
+    if (!this.ui.isTitleScreenOpen && this.vice.shakeTrauma > 0.01) {
+      const shake = this.vice.shakeTrauma * this.vice.shakeTrauma * 0.72;
+      this.camera.position.x += (Math.random() - 0.5) * shake;
+      this.camera.position.y += (Math.random() - 0.5) * shake;
+      this.camera.position.z += (Math.random() - 0.5) * shake;
     }
 
     if (this.player.activeVehicle === 'car') {
@@ -259,7 +325,6 @@ export class NatsukageGame {
       );
     }
 
-    // Update Tank Building Fires & 30-second Auto-Restoration
     this.world.updateBuildingFires(dt, elapsed, (restoredLabel) => {
       this.ui.showToast(
         `🚒 Fire extinguished! "${restoredLabel}" has been automatically restored.`,
@@ -276,7 +341,6 @@ export class NatsukageGame {
       this.syncAtmosphereAndAudio(false);
     }
 
-    // Live 3D Ghost Rail Preview & Auto-Lay Track when Track Builder is active
     if (this.ui.isTrackBuilderOpen || this.player.autoLayRails) {
       const existingRails = this.state.data.customRails || [];
       const nextPreview = this.player.computeNextRailTransform(
@@ -303,13 +367,13 @@ export class NatsukageGame {
         }
       }
     } else if (this.world.ghostRailGroup && this.world.ghostRailGroup.visible) {
-      this.world.updateGhostRailPreview(0, 0, 0, 0, "straight", false);
+      this.world.updateGhostRailPreview(0, 0, 0, 0, 'straight', false);
     }
 
     const nearest = this.player.findNearestInteraction(this.state.data);
     this.ui.updateInteractionPrompt(nearest);
 
-    this.world.updateAnimations(elapsed, this.player.trainState !== "none", this.player.position);
+    this.world.updateAnimations(elapsed, this.player.trainState !== 'none', this.player.position, this.vice.lastChaosPos);
 
     this.atmosphere.update(
       dt,
@@ -327,6 +391,13 @@ export class NatsukageGame {
     );
 
     this.ui.updateMinimap();
+    if (this.player.isIndoorsCamera) {
+      this.scene.background = new THREE.Color(0x0b0914);
+      if (this.scene.fog) {
+        (this.scene.fog as THREE.FogExp2).color.setHex(0x0b0914);
+        (this.scene.fog as THREE.FogExp2).density = 0.008;
+      }
+    }
     this.renderer.render(this.scene, this.camera);
   }
 

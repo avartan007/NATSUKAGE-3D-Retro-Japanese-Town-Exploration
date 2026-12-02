@@ -1,6 +1,8 @@
 import {
   COLLECTIBLES,
+  CURVED_ROAD_ARCS,
   DISTRICTS,
+  ELEVATED_FLYOVERS,
   ELEVATOR_BUILDINGS,
   INTERIORS,
   LANDMARKS,
@@ -11,6 +13,7 @@ import {
   RADIO_TRACKS,
   ROAD_SEGMENTS,
   ROUNDABOUTS,
+  STUNT_RAMPS,
   SIDE_QUESTS,
   TRAIN_STATIONS,
   WORLD_ACTIVITIES,
@@ -20,6 +23,7 @@ import { GameStateManager } from '../state/GameState';
 import { AudioSystem } from '../systems/AudioSystem';
 import { PlayerController } from '../systems/PlayerController';
 import { ProceduralTextures } from '../systems/ProceduralTextures';
+import { VICE_MISSIONS, VICE_WEAPONS, ViceSystems, WEAPON_ORDER } from '../systems/ViceSystems';
 import {
   CollectibleDefinition,
   ColliderBox,
@@ -56,13 +60,15 @@ export class UIManager {
   private onAtmosphereChange: () => void;
   public collidersRef: ColliderBox[] = [];
   public worldRef: any = null;
+  public viceRef: ViceSystems | null = null;
+  private viceBannerTimeout: number | null = null;
 
   public isTitleScreenOpen = true;
   public activeModal: ModalId = "none";
   public isDialogueOpen = false;
   public isTrackBuilderOpen = false;
   public isMenuDrawerOpen = false;
-  public isLeftHudCollapsed = false;
+  public isLeftHudCollapsed = true;
 
   private cheatKeyBuffer = '';
 
@@ -231,6 +237,12 @@ export class UIManager {
   public executeCheatCode(rawInput: string): boolean {
     const code = rawInput.trim().toLowerCase();
     if (!code) return false;
+
+    if (this.viceRef && this.viceRef.applyCheat(code)) {
+      this.isMenuDrawerOpen = false;
+      this.updateLiveHud();
+      return true;
+    }
 
     if (this.activeModal !== 'none') {
       this.closeModal();
@@ -565,7 +577,82 @@ export class UIManager {
     this.onClick('btn-cheat-heli', () => this.executeCheatCode('heli'));
     this.onClick('btn-cheat-boat', () => this.executeCheatCode('boat'));
     this.onClick('btn-car-speed-boost', () => this.cycleCarSpeedBoost());
-    this.onClick("btn-tank-fire", () => this.triggerTankCannonFire());
+    this.onClick("btn-tank-fire", () => {
+      this.triggerTankCannonFire();
+      if (this.viceRef) {
+        this.viceRef.triggerTankBlast(
+          this.player.tankPos.x,
+          this.player.position.y,
+          this.player.tankPos.z,
+          this.player.tankPos.rotationY,
+          this.worldRef
+        );
+      }
+    });
+
+    this.onClick("btn-vice-weapon-cycle", () => {
+      if (this.viceRef) {
+        const nextW = this.viceRef.cycleWeapon(1);
+        this.showToast(`Switched weapon: ${VICE_WEAPONS[nextW].icon} ${VICE_WEAPONS[nextW].name}`, "info");
+        this.updateLiveHud();
+      }
+    });
+    this.onClick("btn-vice-fire", () => {
+      if (this.player.activeVehicle === "tank") {
+        this.triggerTankCannonFire();
+        if (this.viceRef) {
+          this.viceRef.triggerTankBlast(
+            this.player.tankPos.x,
+            this.player.position.y,
+            this.player.tankPos.z,
+            this.player.tankPos.rotationY,
+            this.worldRef
+          );
+        }
+      } else if (this.viceRef) {
+        this.viceRef.fireCurrentWeapon(this.player.position, this.player.rotationY, this.worldRef);
+        this.updateLiveHud();
+      }
+    });
+    this.onClick("btn-vice-carjack", () => {
+      if (this.viceRef) {
+        const ok = this.viceRef.tryCarjackNearestTrafficCar(this.player, this.worldRef, this.state);
+        if (!ok) {
+          this.showToast("Walk closer to any moving street car and press [G] to carjack it!", "info");
+        }
+        this.updateLiveHud();
+      }
+    });
+
+    // Vice Cheat Quick Buttons
+    this.onClick("btn-cheat-weapons", () => this.executeCheatCode("nuttertools"));
+    this.onClick("btn-cheat-heal", () => {
+      this.executeCheatCode("aspirine");
+      this.executeCheatCode("preciousprotection");
+    });
+    this.onClick("btn-cheat-nocops", () => this.executeCheatCode("leavemealone"));
+    this.onClick("btn-cheat-wanted", () => this.executeCheatCode("youwonttakemealive"));
+    this.onClick("btn-cheat-cash", () => this.executeCheatCode("cash"));
+
+    // Instant GTA Vice City Mission Starters
+    const missionButtons: Array<{ btnId: string; mId: string }> = [
+      { btnId: "btn-vm-race", mId: "vm_street_race" },
+      { btnId: "btn-vm-rampage", mId: "vm_neon_rampage" },
+      { btnId: "btn-vm-heli", mId: "vm_heli_drop" },
+      { btnId: "btn-vm-heist", mId: "vm_syndicate_heist" },
+      { btnId: "btn-vm-smuggler", mId: "vm_smuggler_run" },
+    ];
+    missionButtons.forEach(({ btnId, mId }) => {
+      this.onClick(btnId, () => {
+        if (!this.viceRef) return;
+        const mDef = VICE_MISSIONS.find((m) => m.id === mId);
+        if (!mDef) return;
+        this.isMenuDrawerOpen = false;
+        this.player.setPosition({ x: mDef.startPos.x, y: 0, z: mDef.startPos.z }, 0, null);
+        this.viceRef.startMission(mDef, this.player, this.worldRef, this.state);
+        this.updateLiveHud();
+      });
+    });
 
     this.onClick("btn-heli-up", () => {
       this.audio.playUiBlip(680);
@@ -712,10 +799,48 @@ export class UIManager {
         this.showToast('Stood up.', 'info');
       } else if (this.state.data.currentInterior) {
         this.activeElevatorBuildingId = null;
-        this.player.exitInterior(this.state);
-        this.showToast('Exited building to street.', 'info');
+        this.triggerDoorFade(() => {
+          this.player.exitInterior(this.state);
+          this.showToast('Exited building to street.', 'info');
+          this.renderAll();
+        });
+        return;
       }
       this.updateLiveHud();
+    });
+
+    // Vice City Interior Service Bar buttons
+    this.onClick('btn-int-buy-food', () => {
+      if (this.viceRef && this.viceRef.purchaseInteriorService('food')) {
+        this.updateLiveHud();
+      }
+    });
+    this.onClick('btn-int-buy-armor', () => {
+      if (this.viceRef && this.viceRef.purchaseInteriorService('armor')) {
+        this.updateLiveHud();
+      }
+    });
+    this.onClick('btn-int-buy-ammo', () => {
+      if (this.viceRef && this.viceRef.purchaseInteriorService('ammo')) {
+        this.updateLiveHud();
+      }
+    });
+    this.onClick('btn-int-wardrobe', () => this.openWardrobeModal());
+    this.onClick('btn-int-save', () => {
+      this.audio.playUiBlip(740);
+      this.state.saveGame(false);
+      this.refreshTitleScreenContinueState();
+    });
+    this.onClick('btn-int-exit', () => {
+      if (this.state.data.currentInterior) {
+        this.audio.playUiBlip(560);
+        this.activeElevatorBuildingId = null;
+        this.triggerDoorFade(() => {
+          this.player.exitInterior(this.state);
+          this.showToast('Stepped back onto the street.', 'info');
+          this.renderAll();
+        });
+      }
     });
 
     this.onClick('btn-car-reset', () => {
@@ -1309,8 +1434,12 @@ export class UIManager {
 
     // Track GTA Vice City-style typed cheat codes even if an earlier letter opened a modal
     if (e.key && e.key.length === 1 && /[a-zA-Z]/.test(e.key) && !e.ctrlKey && !e.metaKey) {
-      this.cheatKeyBuffer = (this.cheatKeyBuffer + e.key.toLowerCase()).slice(-14);
-      const cheatMatches = ['helicopter', 'panzer', 'seaways', 'car', 'bike', 'tank', 'heli', 'boat', 'speed', 'fuji'];
+      this.cheatKeyBuffer = (this.cheatKeyBuffer + e.key.toLowerCase()).slice(-20);
+      const cheatMatches = [
+        'preciousprotection', 'youwonttakemealive', 'leavemealone', 'nuttertools',
+        'thugstools', 'aspirine', 'hesoyam', 'helicopter', 'panzer', 'seaways',
+        'car', 'bike', 'tank', 'heli', 'boat', 'speed', 'fuji', 'cash', 'nocops', 'weapons'
+      ];
       for (const word of cheatMatches) {
         if (this.cheatKeyBuffer.endsWith(word)) {
           this.cheatKeyBuffer = '';
@@ -1378,13 +1507,52 @@ export class UIManager {
       return;
     }
 
-    // [F] fires the Military Tank 105mm Cannon!
-    if (e.code === 'KeyF' && this.activeModal === 'none') {
-      if (this.player.activeVehicle === 'tank') {
-        e.preventDefault();
-        this.triggerTankCannonFire();
-        return;
+    // [1]-[6] Switch GTA Weapons
+    if (this.activeModal === "none" && this.viceRef) {
+      const digitMap: Record<string, number> = {
+        Digit1: 0, Digit2: 1, Digit3: 2, Digit4: 3, Digit5: 4, Digit6: 5,
+      };
+      if (e.code in digitMap) {
+        const wId = WEAPON_ORDER[digitMap[e.code]];
+        if (wId) {
+          e.preventDefault();
+          this.viceRef.selectWeapon(wId);
+          this.showToast(`Equipped: ${VICE_WEAPONS[wId].icon} ${VICE_WEAPONS[wId].name}`, "info");
+          this.updateLiveHud();
+          return;
+        }
       }
+    }
+
+    // [G] Carjack any nearby moving traffic car GTA-style!
+    if (e.code === "KeyG" && this.activeModal === "none" && this.viceRef) {
+      e.preventDefault();
+      if (!this.viceRef.tryCarjackNearestTrafficCar(this.player, this.worldRef, this.state)) {
+        this.showToast("Get closer to a moving traffic car and press [G] to carjack it!", "info");
+      }
+      this.updateLiveHud();
+      return;
+    }
+
+    // [F] fires Equipped GTA Weapon (or Tank 105mm Cannon when in Tank!)
+    if (e.code === "KeyF" && this.activeModal === "none") {
+      e.preventDefault();
+      if (this.player.activeVehicle === "tank") {
+        this.triggerTankCannonFire();
+        if (this.viceRef) {
+          this.viceRef.triggerTankBlast(
+            this.player.tankPos.x,
+            this.player.position.y,
+            this.player.tankPos.z,
+            this.player.tankPos.rotationY,
+            this.worldRef
+          );
+        }
+      } else if (this.viceRef) {
+        this.viceRef.fireCurrentWeapon(this.player.position, this.player.rotationY, this.worldRef);
+        this.updateLiveHud();
+      }
+      return;
     }
 
     // [B] toggles the Minecraft-style Railway Track Builder panel
@@ -1472,23 +1640,29 @@ export class UIManager {
     if (candidate.type === 'door_enter') {
       const intId = candidate.id as keyof typeof INTERIORS;
       const intDef = INTERIORS[intId];
-      if (intDef && this.player.enterInterior(intId, this.state)) {
+      if (intDef) {
         this.audio.playUiBlip(700);
         this.activeElevatorBuildingId = null;
-        this.showToast(`Entered ${intDef.nameEn} (${intDef.nameJp})`, 'district');
-        this.renderAll();
+        this.triggerDoorFade(() => {
+          if (this.player.enterInterior(intId, this.state)) {
+            this.showToast(`Entered ${intDef.nameEn} (${intDef.nameJp})`, 'district');
+            this.renderAll();
+          }
+        });
       }
       return;
     }
 
     if (candidate.type === 'door_exit') {
       this.activeElevatorBuildingId = null;
-      if (this.player.exitInterior(this.state)) {
-        this.audio.playUiBlip(560);
-        const dInfo = DISTRICTS[this.state.data.currentDistrict];
-        this.showToast(`Stepped outside into ${dInfo.nameEn} (${dInfo.nameJp})`, 'info');
-        this.renderAll();
-      }
+      this.audio.playUiBlip(560);
+      this.triggerDoorFade(() => {
+        if (this.player.exitInterior(this.state)) {
+          const dInfo = DISTRICTS[this.state.data.currentDistrict];
+          this.showToast(`Stepped outside into ${dInfo.nameEn} (${dInfo.nameJp})`, 'info');
+          this.renderAll();
+        }
+      });
       return;
     }
 
@@ -1684,6 +1858,32 @@ export class UIManager {
     this.renderDialogueBox();
   }
 
+  public showViceOverlayBanner(
+    title: string,
+    subtitle: string,
+    theme: "passed" | "wasted" | "busted" | "radio"
+  ): void {
+    const el = document.getElementById("vice-overlay-banner");
+    if (!el) return;
+    this.setText("vice-overlay-title", title);
+    this.setText("vice-overlay-sub", subtitle);
+    el.className = `vice-overlay-banner theme-${theme}`;
+    el.classList.remove("hidden");
+    if (this.viceBannerTimeout !== null) {
+      window.clearTimeout(this.viceBannerTimeout);
+    }
+    if (theme === "passed" || theme === "radio") {
+      this.viceBannerTimeout = window.setTimeout(() => {
+        el.classList.add("hidden");
+      }, 3600);
+    }
+  }
+
+  public hideViceOverlayBanner(): void {
+    const el = document.getElementById("vice-overlay-banner");
+    if (el) el.classList.add("hidden");
+  }
+
   public showDistrictTransitionBanner(districtId: DistrictId): void {
     const banner = document.getElementById("district-transition-banner");
     const jpEl = document.getElementById("banner-district-jp");
@@ -1858,9 +2058,63 @@ export class UIManager {
     }
     const menuToggleBtn = document.getElementById("btn-hud-menu-toggle");
     if (menuToggleBtn) {
-      menuToggleBtn.textContent = this.isMenuDrawerOpen
-        ? "✕ Close Menu [Tab]"
-        : "☰ Menu, Vehicles & Sky [Tab]";
+      menuToggleBtn.innerHTML = this.isMenuDrawerOpen
+        ? 'Close <kbd>Tab</kbd>'
+        : 'Menu <kbd>Tab</kbd>';
+    }
+
+    // Update Authentic GTA Vice City Top-Right HUD & Mission Bar
+    if (this.viceRef) {
+      this.setText("vice-clock", this.viceRef.getFormattedClock());
+      this.setText("vice-cash", this.viceRef.getFormattedCash());
+      const hp = Math.round(this.viceRef.health);
+      const ar = Math.round(this.viceRef.armor);
+      this.setText("vice-health-val", String(hp));
+      this.setText("vice-armor-val", String(ar));
+      const hpBar = document.getElementById("vice-health-fill");
+      if (hpBar) hpBar.style.width = `${Math.max(0, Math.min(100, hp))}%`;
+      const arBar = document.getElementById("vice-armor-fill");
+      if (arBar) arBar.style.width = `${Math.max(0, Math.min(100, ar))}%`;
+
+      const starsWrap = document.getElementById("vice-wanted-stars");
+      if (starsWrap) {
+        const stars = starsWrap.querySelectorAll(".vice-star");
+        stars.forEach((el, idx) => {
+          el.classList.toggle("star-active", idx < this.viceRef!.wantedLevel);
+        });
+      }
+
+      const wep = VICE_WEAPONS[this.viceRef.currentWeapon];
+      this.renderViceWeaponIcon(wep.id);
+      this.setText("vice-weapon-name", wep.name);
+      this.setText("vice-weapon-ammo", wep.isMelee ? "∞" : String(this.viceRef.ammo[wep.id]));
+
+      const missionBar = document.getElementById("vice-mission-bar");
+      if (missionBar) {
+        const m = this.viceRef.activeMission;
+        missionBar.classList.toggle("hidden", !m);
+        if (m) {
+          const secs = Math.max(0, Math.ceil(this.viceRef.missionTimer));
+          const mm = String(Math.floor(secs / 60)).padStart(2, "0");
+          const ss = String(secs % 60).padStart(2, "0");
+          this.setText("vice-mission-title", `MISSION: ${m.title}`);
+          this.setText("vice-mission-timer", `${mm}:${ss}`);
+          if (m.type === "rampage") {
+            this.setText(
+              "vice-mission-obj",
+              `Wreck NCPD Cruisers or ignite buildings: ${this.viceRef.missionKills} / ${m.targetKills || 3} (Press [F] to Fire)`
+            );
+          } else {
+            const cp = m.checkpoints[this.viceRef.missionCheckpointIndex];
+            this.setText(
+              "vice-mission-obj",
+              cp
+                ? `Target (${this.viceRef.missionCheckpointIndex + 1}/${m.checkpoints.length}): ${cp.label}`
+                : m.description
+            );
+          }
+        }
+      }
     }
 
     const modeCard = document.getElementById("hud-mode-card");
@@ -1917,20 +2171,99 @@ export class UIManager {
         if (tankFireBtn) tankFireBtn.classList.add("hidden");
         if (heliUpBtn) heliUpBtn.classList.add("hidden");
         if (heliDownBtn) heliDownBtn.classList.add("hidden");
-      } else if (hasInterior && this.state.data.currentInterior) {
-        const intDef = INTERIORS[this.state.data.currentInterior];
-        modeCard.classList.remove('hidden');
-        this.setText('hud-mode-badge', `INDOORS • ${intDef.floorTag || '1F'}`);
-        this.setText('hud-speed-display', intDef.floorTag || '1F');
-        this.setText('hud-mode-label', intDef.nameEn);
-        this.setText('hud-mode-sub', intDef.subtitle);
-        this.setText('btn-mode-exit', 'Exit Building to Street');
-        if (resetCarBtn) resetCarBtn.classList.add("hidden");
-        if (tankFireBtn) tankFireBtn.classList.add("hidden");
-        if (heliUpBtn) heliUpBtn.classList.add("hidden");
-        if (heliDownBtn) heliDownBtn.classList.add("hidden");
       } else {
         modeCard.classList.add('hidden');
+      }
+
+      // Live Busted Warning Meter
+      const bustWrap = document.getElementById('vice-bust-warning');
+      const bustFill = document.getElementById('vice-bust-fill');
+      if (bustWrap && bustFill && this.viceRef) {
+        const showBust = this.viceRef.bustProgress > 0.05 && this.viceRef.playerStatus === 'alive';
+        bustWrap.classList.toggle('hidden', !showBust);
+        if (showBust) {
+          bustFill.style.width = `${Math.round(this.viceRef.bustProgress * 100)}%`;
+        }
+      }
+
+      // Combat Target-Lock Crosshair & Hitmarker Feedback
+      const reticleEl = document.getElementById('vice-reticle');
+      const hitmarkerEl = document.getElementById('vice-hitmarker');
+      const lockBadgeEl = document.getElementById('vice-lock-badge');
+      if (reticleEl && this.viceRef) {
+        const showReticle =
+          this.viceRef.playerStatus === 'alive' &&
+          !this.isTitleScreenOpen &&
+          this.activeModal === 'none' &&
+          !this.isDialogueOpen &&
+          !hasInterior &&
+          (this.viceRef.hasTargetLock || this.viceRef.hitmarkerTimer > 0 || vType === 'tank');
+        reticleEl.classList.toggle('hidden', !showReticle);
+        reticleEl.classList.toggle('lock-active', this.viceRef.hasTargetLock);
+        if (hitmarkerEl) {
+          hitmarkerEl.classList.toggle('hit-active', this.viceRef.hitmarkerTimer > 0);
+        }
+        if (lockBadgeEl) {
+          lockBadgeEl.classList.toggle('hidden', !this.viceRef.hasTargetLock);
+        }
+      }
+
+      // Digital Speedometer & Gear/Altitude Gauge (Bottom-Right when in Vehicle)
+      const speedoEl = document.getElementById('vice-speedo');
+      if (speedoEl) {
+        const showSpeedo = Boolean(hasVehicle && vType && !this.isTitleScreenOpen && this.activeModal === 'none');
+        speedoEl.classList.toggle('hidden', !showSpeedo);
+        if (showSpeedo && vType) {
+          const kmh = this.player.getSpeedKmh();
+          this.setText('vice-speedo-val', String(kmh));
+          const fillEl = document.getElementById('vice-speedo-fill');
+          if (fillEl) {
+            const pct = Math.max(0, Math.min(100, Math.round((kmh / 160) * 100)));
+            fillEl.style.width = `${pct}%`;
+          }
+          const vNames: Record<VehicleType, string> = {
+            car: 'Sports Coupe',
+            bicycle: 'City Bike',
+            tank: 'Type-74 Tank',
+            helicopter: 'Sky Chopper',
+            boat: 'Bay Speedboat',
+          };
+          this.setText('vice-speedo-vehicle', vNames[vType]);
+          const gearText =
+            vType === 'helicopter'
+              ? `${Math.max(0, Math.round(this.player.position.y))}m ALT`
+              : kmh < 2
+                ? 'N'
+                : kmh < 30
+                  ? 'G1'
+                  : kmh < 60
+                    ? 'G2'
+                    : kmh < 95
+                      ? 'G3'
+                      : kmh < 130
+                        ? 'G4'
+                        : 'G5';
+          this.setText('vice-speedo-gear', gearText);
+        }
+      }
+
+      // Clean Bottom-Center Vice City Interior Service Bar
+      const intBar = document.getElementById('vice-interior-bar');
+      if (intBar) {
+        const showIntBar = Boolean(
+          hasInterior &&
+          this.state.data.currentInterior &&
+          INTERIORS[this.state.data.currentInterior] &&
+          !this.isDialogueOpen &&
+          this.activeModal === 'none'
+        );
+        intBar.classList.toggle('hidden', !showIntBar);
+        if (showIntBar && this.state.data.currentInterior) {
+          const intDef = INTERIORS[this.state.data.currentInterior];
+          this.setText('vice-int-title', intDef.nameEn);
+          this.setText('vice-int-floor', intDef.floorTag || '1F');
+          this.setText('vice-int-sub', intDef.subtitle);
+        }
       }
     }
 
@@ -2274,7 +2607,7 @@ export class UIManager {
         </div>
         <p class="detail-desc"><strong>Current Objective:</strong> ${qInfo.objective}</p>
         <p class="detail-desc"><strong>Location / Guidance:</strong> ${qInfo.hint}</p>
-        <blockquote class="detail-quote">Reward: "Echoes of Summer 1984" Memory Entry &amp; Playable Walkman Cassette ("Harukawa Evening Breeze '84")</blockquote>
+        <blockquote class="detail-quote">Reward: "Echoes of Summer 1984" Memory Entry &amp; Playable Tape Cassette ("Harukawa Evening Breeze '84")</blockquote>
         ${
           !isDone && qInfo.targetPos
             ? `<button type="button" id="btn-track-selected-quest" class="retro-btn retro-btn-primary" style="margin-top:12px;">◎ Track Objective on Map &amp; Beacon</button>`
@@ -2473,7 +2806,7 @@ export class UIManager {
       <blockquote class="detail-quote">${item.memoryQuote}</blockquote>
       ${
         item.melodyNotes
-          ? `<button type="button" id="btn-play-cassette-melody" class="retro-btn retro-btn-accent">▶ Play Tape on Walkman</button>`
+          ? `<button type="button" id="btn-play-cassette-melody" class="retro-btn retro-btn-accent">Play Tape on Portable Deck</button>`
           : ''
       }
     `;
@@ -2585,7 +2918,7 @@ export class UIManager {
   public updateMinimap(): void {
     if (this.isTitleScreenOpen) return;
     this.updateLiveHud();
-    this.drawMapCanvas(this.minimapCtx, 224, 128, true);
+    this.drawMapCanvas(this.minimapCtx, 164, 164, true);
   }
 
   private drawMapCanvas(
@@ -2660,6 +2993,56 @@ export class UIManager {
       ctx.fillRect(-rw / 2, -rh / 2, rw, rh);
       ctx.restore();
     });
+
+    // Render Palm Lagoon & Sakura Canal water features on Map/Radar
+    ctx.fillStyle = '#06b6d4';
+    ctx.beginPath();
+    ctx.arc(mapX(245), mapZ(148), Math.max(4, mapX(291) - mapX(245)), 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#0ea5e9';
+    ctx.fillRect(mapX(-254), mapZ(-16), Math.max(2, mapX(-236) - mapX(-254)), mapZ(112) - mapZ(-16));
+
+    // Render Sweeping Curved Coastal & Scenic Road Loops
+    ctx.strokeStyle = '#5a657a';
+    ctx.lineWidth = isCompact ? 1.8 : 3.2;
+    CURVED_ROAD_ARCS.forEach((arc) => {
+      ctx.beginPath();
+      const dTheta = (arc.endAngle - arc.startAngle) / arc.segments;
+      for (let i = 0; i <= arc.segments; i++) {
+        const a = arc.startAngle + i * dTheta;
+        const ax = mapX(arc.centerX + Math.cos(a) * arc.radius);
+        const az = mapZ(arc.centerZ + Math.sin(a) * arc.radius);
+        if (i === 0) ctx.moveTo(ax, az);
+        else ctx.lineTo(ax, az);
+      }
+      ctx.stroke();
+    });
+
+    // Render Elevated Highway Overpasses (Flyovers) in glowing cyan
+    ctx.strokeStyle = '#00f5d4';
+    ctx.lineWidth = isCompact ? 2.0 : 3.6;
+    ELEVATED_FLYOVERS.forEach((fly) => {
+      ctx.beginPath();
+      ctx.moveTo(mapX(fly.minX), mapZ(fly.z));
+      ctx.lineTo(mapX(fly.maxX), mapZ(fly.z));
+      ctx.stroke();
+    });
+
+    // Render Playable Stunt Ramps as hot-pink diamonds on the City Map
+    if (!isCompact) {
+      ctx.fillStyle = '#ff2e93';
+      STUNT_RAMPS.forEach((r) => {
+        const sx = mapX(r.x);
+        const sz = mapZ(r.z);
+        ctx.beginPath();
+        ctx.moveTo(sx, sz - 4);
+        ctx.lineTo(sx + 4, sz);
+        ctx.lineTo(sx, sz + 4);
+        ctx.lineTo(sx - 4, sz);
+        ctx.closePath();
+        ctx.fill();
+      });
+    }
 
     ROUNDABOUTS.forEach((rb) => {
       const rx = mapX(rb.x);
@@ -2796,7 +3179,95 @@ export class UIManager {
     ctx.lineTo(px + dirX * (isCompact ? 7 : 10), pz + dirZ * (isCompact ? 7 : 10));
     ctx.stroke();
 
+    // GTA Vice City Radar Blips: Pay 'n' Spray (Green), Missions (Pink), VCPD Cops (Flashing Red/Blue)
+    if (this.viceRef) {
+      // Pay 'n' Spray Garages
+      for (const [gx, gz] of [[-24, 14], [435, -18]]) {
+        const bx = mapX(gx);
+        const bz = mapZ(gz);
+        ctx.fillStyle = '#22c55e';
+        ctx.strokeStyle = '#052e16';
+        ctx.lineWidth = 1.5;
+        ctx.fillRect(bx - 4, bz - 4, 8, 8);
+        ctx.strokeRect(bx - 4, bz - 4, 8, 8);
+      }
+      // Vice Mission Start Markers
+      for (const m of VICE_MISSIONS) {
+        const mx = mapX(m.startPos.x);
+        const mz = mapZ(m.startPos.z);
+        ctx.fillStyle = '#ff2a85';
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 1.4;
+        ctx.beginPath();
+        ctx.arc(mx, mz, isCompact ? 3.5 : 5.2, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+      }
+      // Active Police Units
+      const flashRed = Math.floor(performance.now() / 160) % 2 === 0;
+      for (const cop of this.viceRef.policeUnits) {
+        const cx = mapX(cop.group.position.x);
+        const cz = mapZ(cop.group.position.z);
+        ctx.fillStyle = flashRed ? '#ef4444' : '#3b82f6';
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.arc(cx, cz, isCompact ? 3.2 : 4.6, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+      }
+    }
+
+    // Classic HQ Vice City Radar 'N' North Indicator Badge on top rim
+    if (isCompact) {
+      ctx.fillStyle = '#0f172a';
+      ctx.strokeStyle = '#ff2a85';
+      ctx.lineWidth = 1.8;
+      ctx.beginPath();
+      ctx.arc(width / 2, 13, 9, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#ffffff';
+      ctx.font = 'bold 11px Impact, Arial Narrow, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('N', width / 2, 13.5);
+    }
+
     ctx.restore();
+  }
+
+  private lastRenderedWeaponIconId: string | null = null;
+
+  private renderViceWeaponIcon(weaponId: string): void {
+    if (this.lastRenderedWeaponIconId === weaponId) return;
+    this.lastRenderedWeaponIconId = weaponId;
+    const el = document.getElementById("vice-weapon-icon");
+    if (!el) return;
+    const svgs: Record<string, string> = {
+      fists: `<svg viewBox="0 0 64 42" class="vice-wep-svg"><path d="M12 22c0-7 6-12 14-12h12c8 0 14 5 14 12v4c0 5-4 8-9 8H21c-5 0-9-3-9-8v-4zm8-4a3 3 0 100 6 3 3 0 000-6zm8 0a3 3 0 100 6 3 3 0 000-6zm8 0a3 3 0 100 6 3 3 0 000-6zm8 0a3 3 0 100 6 3 3 0 000-6z" fill="#ffd452" stroke="#111" stroke-width="2.2"/></svg>`,
+      pistol: `<svg viewBox="0 0 64 42" class="vice-wep-svg"><path d="M10 11h38v9H28l-4 14H14l4-14h-8v-9zm38 2h6v5h-6z" fill="#e2e8f0" stroke="#111" stroke-width="2.2"/><rect x="15" y="21" width="9" height="12" rx="1" fill="#8b5a2b" stroke="#111" stroke-width="1.8"/></svg>`,
+      uzi: `<svg viewBox="0 0 64 42" class="vice-wep-svg"><path d="M12 11h34v10H36v14h-8V21H12v-10zm34 3h10v4H46z" fill="#94a3b8" stroke="#111" stroke-width="2.2"/><rect x="29" y="21" width="6" height="15" fill="#1e293b" stroke="#111" stroke-width="1.8"/></svg>`,
+      shotgun: `<svg viewBox="0 0 64 42" class="vice-wep-svg"><path d="M4 22l12-6h42v5H32l-4 4H18l-8 7-6-4z" fill="#e2e8f0" stroke="#111" stroke-width="2.2"/><rect x="24" y="20" width="14" height="5" fill="#92400e" stroke="#111" stroke-width="1.6"/></svg>`,
+      rifle: `<svg viewBox="0 0 64 42" class="vice-wep-svg"><path d="M4 18l10-3h12v-4h10v4h14v2h10v3H46l-2 4h-6l3 10h-7l-4-10h-8l-2 7h-6l2-7H4v-6z" fill="#64748b" stroke="#111" stroke-width="2"/></svg>`,
+      rpg: `<svg viewBox="0 0 64 42" class="vice-wep-svg"><rect x="10" y="15" width="38" height="10" rx="2" fill="#4d7c0f" stroke="#111" stroke-width="2.2"/><path d="M48 13l12 7-12 7V13z" fill="#ef4444" stroke="#111" stroke-width="2"/><rect x="24" y="25" width="6" height="9" fill="#1e293b" stroke="#111" stroke-width="1.8"/></svg>`,
+    };
+    el.innerHTML = svgs[weaponId] || svgs.pistol;
+  }
+
+  private triggerDoorFade(onMidpoint: () => void): void {
+    const curtain = document.getElementById('vice-fade-curtain');
+    if (!curtain) {
+      onMidpoint();
+      return;
+    }
+    curtain.classList.add('fade-active');
+    window.setTimeout(() => {
+      onMidpoint();
+      window.setTimeout(() => {
+        curtain.classList.remove('fade-active');
+      }, 90);
+    }, 150);
   }
 
   private setText(id: string, text: string): void {

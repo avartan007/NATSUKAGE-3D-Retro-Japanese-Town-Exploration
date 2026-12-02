@@ -180,6 +180,41 @@ export interface RoundaboutDefinition {
   islandRadius: number;
 }
 
+export interface CurvedRoadArcDefinition {
+  id: string;
+  label: string;
+  centerX: number;
+  centerZ: number;
+  radius: number;
+  roadWidth: number;
+  startAngle: number;
+  endAngle: number;
+  segments: number;
+}
+
+export interface ElevatedFlyoverDefinition {
+  id: string;
+  label: string;
+  minX: number;
+  maxX: number;
+  z: number;
+  width: number;
+  rampLength: number;
+  deckHeight: number;
+}
+
+export interface StuntRampDefinition {
+  id: string;
+  label: string;
+  x: number;
+  z: number;
+  width: number;
+  length: number;
+  height: number;
+  yaw: number;
+  accentHex: number;
+}
+
 export interface OutfitDefinition {
   id: OutfitId;
   nameEn: string;
@@ -495,3 +530,42 @@ export interface InteractionRegistryDiagnostics {
   blockedExteriorReturns: string[];
   duplicateIds: string[];
 }
+
+export type WeaponId = 'fists' | 'pistol' | 'uzi' | 'shotgun' | 'rifle' | 'rpg';
+
+export interface WeaponDefinition {
+  id: WeaponId;
+  slot: number;
+  name: string;
+  icon: string;
+  damage: number;
+  fireRate: number;
+  range: number;
+  spread: number;
+  pellets: number;
+  isExplosive?: boolean;
+  isMelee?: boolean;
+  maxAmmo: number;
+  color: number;
+}
+
+export type ViceMissionId =
+  | 'vm_street_race'
+  | 'vm_neon_rampage'
+  | 'vm_heli_drop'
+  | 'vm_syndicate_heist'
+  | 'vm_smuggler_run';
+
+export interface ViceMissionDefinition {
+  id: ViceMissionId;
+  title: string;
+  giver: string;
+  description: string;
+  startPos: { x: number; z: number };
+  rewardCash: number;
+  timeLimitSec: number;
+  type: 'race' | 'rampage' | 'heli_rings' | 'heist' | 'delivery';
+  checkpoints: Array<{ x: number; y: number; z: number; label: string }>;
+  targetKills?: number;
+}
+

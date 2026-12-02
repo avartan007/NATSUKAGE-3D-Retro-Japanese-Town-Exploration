@@ -160,6 +160,113 @@ export class ProceduralTextures {
       tex.wrapT = THREE.RepeatWrapping;
       tex.repeat.set(8, 1);
     }
+    tex.anisotropy = 4;
+    tex.needsUpdate = true;
+    this.cache.set(key, tex);
+    return tex;
+  }
+
+  public static createCoronaTexture(hexColor: string): THREE.CanvasTexture {
+    const key = `corona_2dfx_${hexColor}`;
+    if (this.cache.has(key)) return this.cache.get(key)!;
+
+    const canvas = document.createElement('canvas');
+    canvas.width = 128;
+    canvas.height = 128;
+    const ctx = canvas.getContext('2d')!;
+    const grad = ctx.createRadialGradient(64, 64, 2, 64, 64, 62);
+    grad.addColorStop(0.0, '#ffffff');
+    grad.addColorStop(0.22, hexColor);
+    grad.addColorStop(0.55, hexColor + '66');
+    grad.addColorStop(1.0, 'rgba(0,0,0,0)');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, 128, 128);
+
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.needsUpdate = true;
+    this.cache.set(key, tex);
+    return tex;
+  }
+
+  public static createInteriorFloorTexture(
+    style: 'checker_vice' | 'wood_parquet' | 'marble_lobby',
+    baseHex: string
+  ): THREE.CanvasTexture {
+    const key = `int_floor_${style}_${baseHex}`;
+    if (this.cache.has(key)) return this.cache.get(key)!;
+
+    const canvas = document.createElement('canvas');
+    canvas.width = 256;
+    canvas.height = 256;
+    const ctx = canvas.getContext('2d')!;
+
+    if (style === 'checker_vice') {
+      const tile = 32;
+      for (let y = 0; y < 256; y += tile) {
+        for (let x = 0; x < 256; x += tile) {
+          const even = ((x / tile) + (y / tile)) % 2 === 0;
+          ctx.fillStyle = even ? '#f4efe6' : '#1f2937';
+          ctx.fillRect(x, y, tile, tile);
+        }
+      }
+      ctx.fillStyle = 'rgba(255, 42, 133, 0.08)';
+      ctx.fillRect(0, 0, 256, 256);
+    } else if (style === 'marble_lobby') {
+      ctx.fillStyle = '#e7e2d9';
+      ctx.fillRect(0, 0, 256, 256);
+      ctx.strokeStyle = 'rgba(180, 150, 110, 0.35)';
+      ctx.lineWidth = 2;
+      for (let i = 0; i <= 256; i += 64) {
+        ctx.beginPath(); ctx.moveTo(i, 0); ctx.lineTo(i, 256); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(0, i); ctx.lineTo(256, i); ctx.stroke();
+      }
+      ctx.strokeStyle = 'rgba(0, 212, 200, 0.16)';
+      ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.moveTo(0, 48); ctx.bezierCurveTo(90, 90, 170, 20, 256, 80); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(0, 180); ctx.bezierCurveTo(80, 140, 180, 220, 256, 170); ctx.stroke();
+    } else {
+      ctx.fillStyle = baseHex;
+      ctx.fillRect(0, 0, 256, 256);
+      for (let y = 0; y < 256; y += 24) {
+        ctx.fillStyle = y % 48 === 0 ? 'rgba(255,255,255,0.06)' : 'rgba(0,0,0,0.09)';
+        ctx.fillRect(0, y, 256, 22);
+        ctx.fillStyle = 'rgba(0,0,0,0.22)';
+        ctx.fillRect(0, y + 22, 256, 2);
+      }
+    }
+
+    const tex = new THREE.CanvasTexture(canvas);
+    if (THREE.RepeatWrapping) {
+      tex.wrapS = THREE.RepeatWrapping;
+      tex.wrapT = THREE.RepeatWrapping;
+      tex.repeat.set(3, 3);
+    }
+    tex.anisotropy = 4;
+    tex.needsUpdate = true;
+    this.cache.set(key, tex);
+    return tex;
+  }
+
+  public static createExitSignTexture(): THREE.CanvasTexture {
+    const key = 'vice_neon_exit_sign';
+    if (this.cache.has(key)) return this.cache.get(key)!;
+
+    const canvas = document.createElement('canvas');
+    canvas.width = 256;
+    canvas.height = 96;
+    const ctx = canvas.getContext('2d')!;
+    ctx.fillStyle = '#0f172a';
+    ctx.fillRect(0, 0, 256, 96);
+    ctx.strokeStyle = '#00f5d4';
+    ctx.lineWidth = 6;
+    ctx.strokeRect(5, 5, 246, 86);
+    ctx.fillStyle = '#00f5d4';
+    ctx.font = 'bold 48px Impact, Arial Narrow, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('EXIT [E]', 128, 50);
+
+    const tex = new THREE.CanvasTexture(canvas);
     tex.needsUpdate = true;
     this.cache.set(key, tex);
     return tex;

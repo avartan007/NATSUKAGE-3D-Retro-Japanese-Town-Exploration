@@ -19,6 +19,7 @@ export class AudioSystem {
   public isRadioPlaying = true;
   public currentTrackIndex = 0;
   public singAlongVoiceEnabled = false;
+  public singAlongVocalEnabled = false;
 
   private currentDistrict: DistrictId = 'showa_old_town';
   private currentTime: TimeOfDay = 'sunset';
@@ -31,8 +32,6 @@ export class AudioSystem {
     this.onLyricChangeCb = cb;
   }
 
-  public singAlongVocalEnabled = false;
-
   public setSingAlongVocal(enabled: boolean): void {
     this.singAlongVocalEnabled = enabled;
     this.singAlongVoiceEnabled = enabled;
@@ -42,7 +41,7 @@ export class AudioSystem {
     const raw = this.getCurrentLyricLine();
     const m = raw.match(/「(.*?)」/);
     const jp = m ? m[1] : this.getCurrentTrack().titleJp;
-    const en = raw.replace(/🎤\s*/, "").replace(/「.*?」/g, "").trim();
+    const en = raw.replace(/🎤\s*/, '').replace(/「.*?」/g, '').trim();
     return { en, jp };
   }
 
@@ -57,9 +56,12 @@ export class AudioSystem {
   public unlock(): void {
     if (this.ctx) {
       if (this.ctx.state === 'suspended') {
-        this.ctx.resume().then(() => {
-          this.syncGainLevels();
-        }).catch(() => {});
+        this.ctx
+          .resume()
+          .then(() => {
+            this.syncGainLevels();
+          })
+          .catch(() => {});
       }
       if (this.sequencerTimer === null) {
         this.startRadioSequencer();
@@ -196,7 +198,6 @@ export class AudioSystem {
       const barStep = step % 8;
       const chordIdx = Math.floor(step / 8) % activeTrack.chords.length;
 
-      // Advance Sing-Along Karaoke lyric line every 8 steps (1 bar)
       if (barStep === 0 && activeTrack.lyrics && activeTrack.lyrics.length > 0) {
         this.currentLyricIndex = (this.currentLyricIndex + 1) % activeTrack.lyrics.length;
         const line = this.getCurrentLyricLine();
@@ -219,7 +220,7 @@ export class AudioSystem {
             utter.volume = Math.min(1, this.musicVolume);
             window.speechSynthesis.speak(utter);
           } catch (_e) {
-            // Ignore speech synthesis errors
+            // Ignore
           }
         }
       }
@@ -234,7 +235,6 @@ export class AudioSystem {
       const stepDur = stepMs / 1000;
       const isBlues = activeTrack.id.includes('blues') || activeTrack.id.includes('ballad');
 
-      // 1. Warm Blues / City-Pop Organ & Rhodes Chords
       if (barStep === 0 || barStep === 4) {
         const chord = activeTrack.chords[chordIdx];
         chord.forEach((freq, i) => {
@@ -255,7 +255,6 @@ export class AudioSystem {
         });
       }
 
-      // 2. Walking Blues / Slap Bassline
       if (barStep % 2 === 0 || (isBlues && barStep === 7)) {
         const baseBass = activeTrack.bassNotes[chordIdx % activeTrack.bassNotes.length];
         const walkMultipliers = [1.0, 1.25, 1.5, 1.78];
@@ -278,7 +277,6 @@ export class AudioSystem {
         bassOsc.stop(now + stepDur * 1.75);
       }
 
-      // 3. Punchy 80s/90s Drum Groove
       if (barStep === 0 || barStep === 4) {
         const kickOsc = this.ctx.createOscillator();
         const kickGain = this.ctx.createGain();
@@ -305,7 +303,6 @@ export class AudioSystem {
         snareOsc.stop(now + 0.09);
       }
 
-      // 4. Expressive Blues Guitar Bend & Vocal Formant Lead
       if (barStep === 0 || barStep === 2 || barStep === 3 || barStep === 5 || barStep === 6) {
         const melIdx = (step + chordIdx * 2) % activeTrack.melodyNotes.length;
         const melFreq = activeTrack.melodyNotes[melIdx];
@@ -314,7 +311,6 @@ export class AudioSystem {
         leadOsc.type = activeTrack.leadWave;
 
         if (isBlues && (barStep === 2 || barStep === 5)) {
-          // Soulful Saitama Blues string bend!
           leadOsc.frequency.setValueAtTime(melFreq * 0.94, now);
           leadOsc.frequency.exponentialRampToValueAtTime(melFreq * 1.06, now + stepDur * 0.8);
           leadOsc.frequency.exponentialRampToValueAtTime(melFreq, now + stepDur * 1.5);
@@ -618,6 +614,179 @@ export class AudioSystem {
       gain.connect(this.sfxGain);
       osc.start(now);
       osc.stop(now + 0.45);
+    });
+  }
+
+  public playGunshot(kind: 'fists' | 'pistol' | 'uzi' | 'shotgun' | 'rifle' | 'rpg'): void {
+    this.unlock();
+    if (!this.ctx || !this.sfxGain || this.isMuted) return;
+    try {
+      const now = this.ctx.currentTime;
+      if (kind === 'fists') {
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(160, now);
+        osc.frequency.exponentialRampToValueAtTime(55, now + 0.08);
+        gain.gain.setValueAtTime(0.18, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.09);
+        osc.connect(gain);
+        gain.connect(this.sfxGain);
+        osc.start(now);
+        osc.stop(now + 0.1);
+        return;
+      }
+
+      const dur = kind === 'shotgun' ? 0.24 : kind === 'rpg' ? 0.45 : kind === 'uzi' ? 0.08 : 0.13;
+      const bufSize = Math.floor(this.ctx.sampleRate * dur);
+      const buffer = this.ctx.createBuffer(1, bufSize, this.ctx.sampleRate);
+      const data = buffer.getChannelData(0);
+      for (let i = 0; i < bufSize; i++) {
+        data[i] = (Math.random() * 2 - 1) * Math.exp(-i / (bufSize * 0.35));
+      }
+      const noise = this.ctx.createBufferSource();
+      noise.buffer = buffer;
+
+      const filter = this.ctx.createBiquadFilter();
+      filter.type = 'lowpass';
+      filter.frequency.value =
+        kind === 'shotgun' ? 900 : kind === 'rpg' ? 420 : kind === 'uzi' ? 2400 : 1600;
+
+      const nGain = this.ctx.createGain();
+      nGain.gain.setValueAtTime(kind === 'shotgun' || kind === 'rpg' ? 0.36 : 0.24, now);
+      nGain.gain.exponentialRampToValueAtTime(0.001, now + dur);
+
+      noise.connect(filter);
+      filter.connect(nGain);
+      nGain.connect(this.sfxGain);
+      noise.start(now);
+
+      const punch = this.ctx.createOscillator();
+      const pGain = this.ctx.createGain();
+      punch.type = kind === 'rpg' ? 'sawtooth' : 'square';
+      punch.frequency.setValueAtTime(kind === 'uzi' ? 260 : kind === 'shotgun' ? 140 : 190, now);
+      punch.frequency.exponentialRampToValueAtTime(36, now + dur * 0.9);
+      pGain.gain.setValueAtTime(0.22, now);
+      pGain.gain.exponentialRampToValueAtTime(0.001, now + dur);
+      punch.connect(pGain);
+      pGain.connect(this.sfxGain);
+      punch.start(now);
+      punch.stop(now + dur + 0.02);
+    } catch (_e) {
+      // Ignore
+    }
+  }
+
+  public playExplosion(): void {
+    this.unlock();
+    if (!this.ctx || !this.sfxGain || this.isMuted) return;
+    try {
+      const now = this.ctx.currentTime;
+      const dur = 0.78;
+      const bufSize = Math.floor(this.ctx.sampleRate * dur);
+      const buffer = this.ctx.createBuffer(1, bufSize, this.ctx.sampleRate);
+      const data = buffer.getChannelData(0);
+      for (let i = 0; i < bufSize; i++) {
+        data[i] = (Math.random() * 2 - 1) * Math.exp(-i / (bufSize * 0.32));
+      }
+      const noise = this.ctx.createBufferSource();
+      noise.buffer = buffer;
+      const filter = this.ctx.createBiquadFilter();
+      filter.type = 'lowpass';
+      filter.frequency.setValueAtTime(520, now);
+      filter.frequency.exponentialRampToValueAtTime(85, now + dur);
+
+      const gain = this.ctx.createGain();
+      gain.gain.setValueAtTime(0.42, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + dur);
+      noise.connect(filter);
+      filter.connect(gain);
+      gain.connect(this.sfxGain);
+      noise.start(now);
+    } catch (_e) {
+      // Ignore
+    }
+  }
+
+  public playPoliceSirenPulse(): void {
+    if (!this.ctx || !this.sfxGain || this.isMuted) return;
+    try {
+      const now = this.ctx.currentTime;
+      const osc = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+      osc.type = 'sawtooth';
+      osc.frequency.setValueAtTime(640, now);
+      osc.frequency.linearRampToValueAtTime(980, now + 0.35);
+      osc.frequency.linearRampToValueAtTime(640, now + 0.7);
+      gain.gain.setValueAtTime(0.055, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.72);
+      osc.connect(gain);
+      gain.connect(this.sfxGain);
+      osc.start(now);
+      osc.stop(now + 0.74);
+    } catch (_e) {
+      // Ignore
+    }
+  }
+
+  public playCashChime(): void {
+    this.unlock();
+    if (!this.ctx || !this.sfxGain || this.isMuted) return;
+    const notes = [987.77, 1318.51];
+    notes.forEach((freq, idx) => {
+      if (!this.ctx || !this.sfxGain) return;
+      const now = this.ctx.currentTime + idx * 0.07;
+      const osc = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(freq, now);
+      gain.gain.setValueAtTime(0.16, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.25);
+      osc.connect(gain);
+      gain.connect(this.sfxGain);
+      osc.start(now);
+      osc.stop(now + 0.26);
+    });
+  }
+
+  public playWastedSound(): void {
+    this.unlock();
+    if (!this.ctx || !this.sfxGain || this.isMuted) return;
+    try {
+      const now = this.ctx.currentTime;
+      const osc = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+      osc.type = 'sawtooth';
+      osc.frequency.setValueAtTime(140, now);
+      osc.frequency.exponentialRampToValueAtTime(38, now + 1.1);
+      gain.gain.setValueAtTime(0.26, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 1.15);
+      osc.connect(gain);
+      gain.connect(this.sfxGain);
+      osc.start(now);
+      osc.stop(now + 1.2);
+    } catch (_e) {
+      // Ignore
+    }
+  }
+
+  public playMissionPassedFanfare(): void {
+    this.unlock();
+    if (!this.ctx || !this.sfxGain || this.isMuted) return;
+    const notes = [261.63, 329.63, 392.0, 523.25, 659.25, 783.99];
+    notes.forEach((freq, idx) => {
+      if (!this.ctx || !this.sfxGain) return;
+      const now = this.ctx.currentTime + idx * 0.09;
+      const osc = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+      osc.type = 'sawtooth';
+      osc.frequency.setValueAtTime(freq, now);
+      gain.gain.setValueAtTime(0.12, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.85);
+      osc.connect(gain);
+      gain.connect(this.sfxGain);
+      osc.start(now);
+      osc.stop(now + 0.9);
     });
   }
 

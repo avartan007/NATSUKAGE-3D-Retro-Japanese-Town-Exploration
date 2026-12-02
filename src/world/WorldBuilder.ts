@@ -1,15 +1,23 @@
 import {
   COLLECTIBLES,
+  CURVED_ROAD_ARCS,
+  ELEVATED_FLYOVERS,
   INTERIORS,
   MOUNTAIN_PEAKS,
   NPCS,
   ROAD_SEGMENTS,
   ROUNDABOUTS,
   SEATS,
+  STUNT_RAMPS,
   TRAIN_STATIONS,
   WORLD_ACTIVITIES,
 } from '../data/worldData';
 import { ProceduralTextures } from '../systems/ProceduralTextures';
+import {
+  animateViceCharacter,
+  buildViceCharacterRig,
+  ViceCharacterRig,
+} from '../systems/ViceCharacterBuilder';
 import { ColliderBox, CustomRailSegment, GameSaveData, InteriorId, RailPieceType, SeasonId } from '../types';
 
 export interface StreetlightNode {
@@ -27,14 +35,16 @@ export interface CollectibleSceneNode {
 
 export interface NPCSceneNode {
   id: string;
-  sprite: THREE.Sprite;
+  sprite: THREE.Object3D;
+  rig: ViceCharacterRig;
   markerMesh: THREE.Mesh;
   shadowMesh: THREE.Mesh;
   baseY: number;
 }
 
 export interface AmbientPedestrianNode {
-  sprite: THREE.Sprite;
+  sprite: THREE.Object3D;
+  rig: ViceCharacterRig;
   shadowMesh: THREE.Mesh;
   startX: number;
   endX: number;
@@ -44,7 +54,13 @@ export interface AmbientPedestrianNode {
   speed: number;
   phaseOffset: number;
   isStationary?: boolean;
+  isSeated?: boolean;
   interiorId?: InteriorId | null;
+  knockedTimer?: number;
+  velX?: number;
+  velY?: number;
+  velZ?: number;
+  spinVel?: number;
 }
 
 export interface DestructibleBuildingRecord {
@@ -84,8 +100,12 @@ export class WorldBuilder {
     z: number;
     speed: number;
     dir: number;
+    axis?: 'x' | 'z';
   }> = [];
   public ghostRailGroup: THREE.Group | null = null;
+  public ferrisWheelGroup: THREE.Group | null = null;
+  public lighthouseBeamGroup: THREE.Group | null = null;
+  public mooredYachts: THREE.Group[] = [];
 
   public riverWaterMesh: THREE.Mesh | null = null;
   public viceBayWaterMesh: THREE.Mesh | null = null;
@@ -107,6 +127,7 @@ export class WorldBuilder {
 
   public questBeaconGroup: THREE.Group | null = null;
   public interiorGroups: Map<InteriorId, THREE.Group> = new Map();
+  public interiorPointLight: THREE.PointLight | null = null;
 
   public roadMaterials: THREE.MeshStandardMaterial[] = [];
   public windowGlowMaterials: THREE.MeshStandardMaterial[] = [];
@@ -227,12 +248,20 @@ export class WorldBuilder {
     this.buildSaitamaViceMetropolisAndBay();
     // New Town 3 (West): Mount Fuji Summit & Fujiyoshida Lake Town
     this.buildMountFujiAndLakeTown();
+    // Pastel Miami Vice Art Deco Coastal Villas & Boutique Hotels
+    this.buildViceArtDecoVillas();
+    if (!this.interiorPointLight) {
+      this.interiorPointLight = new THREE.PointLight(0xffdfba, 0, 28, 1.5);
+      this.scene.add(this.interiorPointLight);
+    }
     this.buildEnterableDoorwayIndicators();
     this.buildAllInteriors();
     this.buildControllableVehicles(initialState);
     this.buildCustomRailwaySystem(initialState.customRails || []);
     this.buildPowerLinesAndStreetlights();
     this.buildTreesAndProps();
+    this.buildViceStreetDetails();
+    this.buildImmersiveOpenWorldSetpieces();
     this.buildNPCs();
     this.buildAmbientPedestrians();
     this.buildCollectibles(initialState);
@@ -563,12 +592,12 @@ export class WorldBuilder {
     const groundGeo = new THREE.PlaneGeometry(3000, 2400);
     const groundMat = this.registerSeasonalGround(
       new THREE.MeshStandardMaterial({
-        color: 0x364037,
-        roughness: 0.94,
+        color: 0x2d6a4f,
+        roughness: 0.88,
         metalness: 0.04,
       }),
-      0x364037,
-      0x3b4d3e,
+      0x2d6a4f,
+      0x3d7d5e,
       0xdce6f2
     );
     const ground = new THREE.Mesh(groundGeo, groundMat);
@@ -924,12 +953,77 @@ export class WorldBuilder {
     group.add(snowCap);
     this.snowCapMeshes.push(snowCap);
 
+    // Stone foundation plinth for real architectural grounding
+    const plinth = new THREE.Mesh(
+      new THREE.BoxGeometry(w + 0.34, 0.28, d + 0.34),
+      this.sharedCurbMat
+    );
+    plinth.position.y = 0.14;
+    group.add(plinth);
+
     const frontTowardPositiveZ = frontOverride !== undefined ? frontOverride : z < 0;
     const dir = frontTowardPositiveZ ? 1 : -1;
-    const eave = new THREE.Mesh(new THREE.BoxGeometry(w + 0.5, 0.18, 1.15), roofMat);
-    eave.position.set(0, 2.75, (d / 2 + 0.45) * dir);
+    const eave = new THREE.Mesh(new THREE.BoxGeometry(w + 0.55, 0.2, 1.35), roofMat);
+    eave.position.set(0, 2.8, (d / 2 + 0.52) * dir);
     eave.rotation.x = dir * 0.18;
     group.add(eave);
+
+    // Front porch deck + wooden columns
+    const porchDeck = new THREE.Mesh(
+      new THREE.BoxGeometry(w * 0.72, 0.22, 1.15),
+      this.sharedTimberMat
+    );
+    porchDeck.position.set(0, 0.11, (d / 2 + 0.55) * dir);
+    group.add(porchDeck);
+    for (const colX of [-w * 0.32, w * 0.32]) {
+      const porchCol = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.11, 0.13, 2.65, 8),
+        this.sharedTimberMat
+      );
+      porchCol.position.set(colX, 1.45, (d / 2 + 0.92) * dir);
+      group.add(porchCol);
+    }
+
+    // Upper-floor glowing multi-pane windows with shutters
+    if (h >= 5.2) {
+      const winGlow = this.createWindowGlowMaterial(0xffe0a3);
+      const shutterMat = new THREE.MeshStandardMaterial({ color: roofHex, roughness: 0.7 });
+      for (const wx of [-w * 0.26, w * 0.26]) {
+        const winPane = new THREE.Mesh(new THREE.PlaneGeometry(1.35, 1.15), winGlow);
+        winPane.position.set(wx, h * 0.7, (d / 2 + 0.08) * dir);
+        if (!frontTowardPositiveZ) winPane.rotation.y = Math.PI;
+        const shutterL = new THREE.Mesh(new THREE.BoxGeometry(0.28, 1.2, 0.08), shutterMat);
+        shutterL.position.set(wx - 0.82, h * 0.7, (d / 2 + 0.07) * dir);
+        const shutterR = new THREE.Mesh(new THREE.BoxGeometry(0.28, 1.2, 0.08), shutterMat);
+        shutterR.position.set(wx + 0.82, h * 0.7, (d / 2 + 0.07) * dir);
+        group.add(winPane, shutterL, shutterR);
+      }
+    }
+
+    // Rooftop chimney & side AC condenser unit
+    const chimney = new THREE.Mesh(
+      new THREE.BoxGeometry(0.65, 1.45, 0.65),
+      new THREE.MeshStandardMaterial({ color: 0x6b3f35, roughness: 0.85 })
+    );
+    chimney.position.set(w * 0.28, h + 1.35, -d * 0.18);
+    const acBox = new THREE.Mesh(
+      new THREE.BoxGeometry(0.42, 0.62, 0.82),
+      new THREE.MeshStandardMaterial({ color: 0xd1d5db, roughness: 0.55 })
+    );
+    acBox.position.set(w / 2 + 0.22, 0.65, 0);
+    group.add(chimney, acBox);
+
+    // Low garden wall & hedge for residential houses
+    if (z > 40) {
+      const hedge = new THREE.Mesh(
+        new THREE.BoxGeometry(w * 0.34, 0.72, 0.45),
+        this.sharedPlantMat
+      );
+      hedge.position.set(-w * 0.36, 0.36, (d / 2 + 1.25) * dir);
+      const hedgeR = hedge.clone();
+      hedgeR.position.x = w * 0.36;
+      group.add(hedge, hedgeR);
+    }
 
     this.addStorefrontDetails(group, w, h, d, frontTowardPositiveZ, norenHex, true, posterVariant);
 
@@ -1601,6 +1695,43 @@ export class WorldBuilder {
     group.add(vSign);
     this.neonSigns.push({ mat: vSignMat, baseColor: neonColorHex });
 
+    // Vice City Neons: glowing vertical corner neon strips + horizontal Art Deco roof trim
+    const neonTubeMat = new THREE.MeshStandardMaterial({
+      color: neonColorHex,
+      emissive: new THREE.Color(neonColorHex),
+      emissiveIntensity: 1.4,
+      roughness: 0.2,
+    });
+    const trimBar = new THREE.Mesh(new THREE.BoxGeometry(w + 0.36, 0.22, 0.22), neonTubeMat);
+    trimBar.position.set(0, h - 0.2, frontZ);
+    group.add(trimBar);
+    for (const sideSign of [-1, 1]) {
+      const cornerTube = new THREE.Mesh(
+        new THREE.BoxGeometry(0.18, Math.min(h * 0.85, 22), 0.18),
+        neonTubeMat
+      );
+      cornerTube.position.set(sideSign * (w / 2 + 0.08), Math.min(h * 0.45, 11.5), frontZ);
+      group.add(cornerTube);
+    }
+    this.neonSigns.push({ mat: neonTubeMat, baseColor: neonColorHex });
+
+    // Project2DFX: glowing distant light corona sprite on tall towers
+    if (h >= 14.0) {
+      const coronaTex = ProceduralTextures.createCoronaTexture('#' + neonColorHex.toString(16).padStart(6, '0'));
+      const corona = new THREE.Sprite(
+        new THREE.SpriteMaterial({
+          map: coronaTex,
+          transparent: true,
+          opacity: 0.62,
+          blending: THREE.AdditiveBlending,
+          depthWrite: false,
+        })
+      );
+      corona.scale.set(9.5, 9.5, 1);
+      corona.position.set(0, h + (h >= 16 ? 8.8 : 1.5), 0);
+      group.add(corona);
+    }
+
     this.scene.add(group);
     this.addCollider(id, label, x, z, w + 0.5, d + 0.5);
     this.registerDestructibleBuilding(id, label, x, z, w, h, d, group, body);
@@ -1719,7 +1850,7 @@ export class WorldBuilder {
     );
     this.createNeonBuilding(
       'bld_downtown_bank',
-      'Sumitomo Retro Bank & Securities Tower',
+      'Chuo Trust Bank & Securities Tower',
       -26,
       -38.5,
       11.5,
@@ -3107,6 +3238,88 @@ export class WorldBuilder {
     });
   }
 
+  private buildViceArtDecoVillas(): void {
+    const villas = [
+      { id: 'bld_villa_ocean_1', label: 'Coral Palms Art Deco Villa', x: 638, z: -16, w: 12.5, h: 10.5, d: 10.0, wall: 0xff8fa3, trim: 0x00f5d4, frontZ: true },
+      { id: 'bld_villa_ocean_2', label: 'Mint Breeze Boutique Hotel', x: 638, z: 18, w: 13.0, h: 12.0, d: 10.0, wall: 0x72efdd, trim: 0xff2e93, frontZ: false },
+      { id: 'bld_villa_ocean_3', label: 'Sunset Peach Ocean Villa', x: 638, z: -58, w: 12.0, h: 9.8, d: 9.5, wall: 0xfdba74, trim: 0x38bdf8, frontZ: true },
+      { id: 'bld_villa_ocean_4', label: 'Flamingo Court Residences', x: 638, z: 60, w: 12.5, h: 11.2, d: 9.5, wall: 0xfef3c7, trim: 0xff4da6, frontZ: false },
+      { id: 'bld_villa_river_1', label: 'Harukawa Pastel Villa East', x: 128, z: -18, w: 11.0, h: 8.8, d: 8.5, wall: 0x93c5fd, trim: 0xffd43b, frontZ: true },
+      { id: 'bld_villa_river_2', label: 'Harukawa Coral Terrace', x: 128, z: 22, w: 11.0, h: 8.8, d: 8.5, wall: 0xfda4af, trim: 0x00f5d4, frontZ: false },
+      { id: 'bld_villa_south_1', label: 'Vice Palms Manor West', x: -56, z: 122, w: 12.0, h: 8.5, d: 9.0, wall: 0xfef08a, trim: 0xff2e93, frontZ: false },
+      { id: 'bld_villa_south_2', label: 'Ocean View Villa South', x: -74, z: 122, w: 12.0, h: 8.5, d: 9.0, wall: 0xa7f3d0, trim: 0x38bdf8, frontZ: false },
+      { id: 'bld_villa_vice_1', label: 'Starfish Island Mansion North', x: 425, z: -86, w: 15.0, h: 10.0, d: 11.0, wall: 0xfdf2f8, trim: 0xff2e93, frontZ: true },
+      { id: 'bld_villa_vice_2', label: 'Starfish Island Mansion South', x: 425, z: 86, w: 15.0, h: 10.0, d: 11.0, wall: 0xecfeff, trim: 0x00f5d4, frontZ: false },
+    ];
+
+    villas.forEach((v) => {
+      const grp = new THREE.Group();
+      grp.position.set(v.x, 0, v.z);
+      const dir = v.frontZ ? 1 : -1;
+
+      const bodyMat = new THREE.MeshStandardMaterial({ color: v.wall, roughness: 0.52, metalness: 0.08 });
+      const body = new THREE.Mesh(new THREE.BoxGeometry(v.w, v.h, v.d), bodyMat);
+      body.position.y = v.h / 2;
+      body.castShadow = true;
+      body.receiveShadow = true;
+      grp.add(body);
+
+      // Stepped Art Deco parapet crown + glowing neon trim tube
+      const crown = new THREE.Mesh(
+        new THREE.BoxGeometry(v.w * 0.62, 1.6, v.d * 0.65),
+        new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.4 })
+      );
+      crown.position.y = v.h + 0.8;
+      const neonMat = new THREE.MeshStandardMaterial({
+        color: v.trim,
+        emissive: new THREE.Color(v.trim),
+        emissiveIntensity: 1.35,
+        roughness: 0.2,
+      });
+      const neonBand = new THREE.Mesh(new THREE.BoxGeometry(v.w + 0.35, 0.24, v.d + 0.35), neonMat);
+      neonBand.position.y = v.h - 0.15;
+      grp.add(crown, neonBand);
+      this.neonSigns.push({ mat: neonMat, baseColor: v.trim });
+
+      // Cantilevered Art Deco balcony + glowing arched/wide windows
+      const balc = new THREE.Mesh(
+        new THREE.BoxGeometry(v.w * 0.82, 0.22, 1.5),
+        new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.4 })
+      );
+      balc.position.set(0, 4.2, (v.d / 2 + 0.65) * dir);
+      const balcRail = new THREE.Mesh(new THREE.BoxGeometry(v.w * 0.82, 0.72, 0.12), neonMat);
+      balcRail.position.set(0, 4.65, (v.d / 2 + 1.32) * dir);
+      grp.add(balc, balcRail);
+
+      const winGlow = this.createWindowGlowMaterial(0xfff3c4);
+      for (const wy of [2.0, 6.2]) {
+        for (const wx of [-v.w * 0.28, 0, v.w * 0.28]) {
+          const wp = new THREE.Mesh(new THREE.PlaneGeometry(1.75, 1.55), winGlow);
+          wp.position.set(wx, wy, (v.d / 2 + 0.08) * dir);
+          if (!v.frontZ) wp.rotation.y = Math.PI;
+          grp.add(wp);
+        }
+      }
+
+      // Striped Ocean Drive café umbrella on front patio
+      const umbPole = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.06, 0.06, 2.35, 6),
+        new THREE.MeshStandardMaterial({ color: 0xe2e8f0 })
+      );
+      umbPole.position.set(v.w * 0.36, 1.18, (v.d / 2 + 1.9) * dir);
+      const umbTop = new THREE.Mesh(
+        new THREE.ConeGeometry(1.45, 0.65, 8),
+        new THREE.MeshStandardMaterial({ color: v.trim, roughness: 0.55 })
+      );
+      umbTop.position.set(v.w * 0.36, 2.38, (v.d / 2 + 1.9) * dir);
+      grp.add(umbPole, umbTop);
+
+      this.scene.add(grp);
+      this.addCollider(v.id, v.label, v.x, v.z, v.w + 0.6, v.d + 0.6);
+      this.registerDestructibleBuilding(v.id, v.label, v.x, v.z, v.w, v.h, v.d, grp, body);
+    });
+  }
+
   private buildEnterableDoorwayIndicators(): void {
     const seenPositions = new Set<string>();
     Object.values(INTERIORS).forEach((intDef, idx) => {
@@ -3143,13 +3356,98 @@ export class WorldBuilder {
       room.position.set(def.roomCenter.x, def.roomCenter.y, def.roomCenter.z);
 
       const { width: w, depth: d, height: h } = def.roomSize;
-      const wallMat = new THREE.MeshStandardMaterial({ color: def.wallColor, roughness: 0.82 });
-      const floorMat = new THREE.MeshStandardMaterial({ color: def.floorColor, roughness: 0.72 });
+      const wallMat = new THREE.MeshStandardMaterial({ color: def.wallColor, roughness: 0.72 });
+      const floorStyle =
+        def.id === 'int_arcade' || def.id === 'int_ramen' || def.id === 'int_konbini' || def.id === 'int_supermarket'
+          ? 'checker_vice'
+          : def.elevatorBuildingId
+            ? 'marble_lobby'
+            : 'wood_parquet';
+      const floorHex = '#' + def.floorColor.toString(16).padStart(6, '0');
+      const floorMat = new THREE.MeshStandardMaterial({
+        map: ProceduralTextures.createInteriorFloorTexture(floorStyle, floorHex),
+        roughness: 0.45,
+        metalness: 0.12,
+      });
 
       const floor = new THREE.Mesh(new THREE.BoxGeometry(w, 0.2, d), floorMat);
       floor.position.set(0, -0.1, 0);
       floor.receiveShadow = true;
       room.add(floor);
+
+      // Dark matte void skirt around room so no grey terrain ever bleeds into the interior view
+      if (!def.isRooftopOpenAir) {
+        const skirt = new THREE.Mesh(
+          new THREE.PlaneGeometry(140, 140),
+          new THREE.MeshBasicMaterial({ color: 0x0b0914 })
+        );
+        skirt.rotation.x = -Math.PI / 2;
+        skirt.position.set(0, -0.25, 0);
+        room.add(skirt);
+
+        // Vice City Art Deco neon cornice strip running around top of interior walls
+        const neonStripMat = new THREE.MeshBasicMaterial({ color: def.accentColor || 0xff2a85 });
+        const stripBack = new THREE.Mesh(new THREE.BoxGeometry(w - 0.3, 0.14, 0.14), neonStripMat);
+        stripBack.position.set(0, h - 0.28, -d / 2 + 0.22);
+        const stripLeft = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.14, d - 0.3), neonStripMat);
+        stripLeft.position.set(-w / 2 + 0.22, h - 0.28, 0);
+        const stripRight = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.14, d - 0.3), neonStripMat);
+        stripRight.position.set(w / 2 - 0.22, h - 0.28, 0);
+        room.add(stripBack, stripLeft, stripRight);
+
+        // Timber wainscoting / baseboard trim around interior walls for real architectural depth
+        const trimMat = new THREE.MeshStandardMaterial({ color: 0x2a1d17, roughness: 0.7 });
+        const trimBack = new THREE.Mesh(new THREE.BoxGeometry(w - 0.2, 0.9, 0.14), trimMat);
+        trimBack.position.set(0, 0.45, -d / 2 + 0.2);
+        const trimLeft = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.9, d - 0.2), trimMat);
+        trimLeft.position.set(-w / 2 + 0.2, 0.45, 0);
+        const trimRight = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.9, d - 0.2), trimMat);
+        trimRight.position.set(w / 2 - 0.2, 0.45, 0);
+        room.add(trimBack, trimLeft, trimRight);
+
+        // Overhead glowing pendant ceiling light fixture bar
+        const lampBar = new THREE.Mesh(
+          new THREE.BoxGeometry(Math.min(w * 0.45, 5.2), 0.14, 0.55),
+          new THREE.MeshBasicMaterial({ color: 0xfff0c4 })
+        );
+        lampBar.position.set(0, h - 0.18, 0);
+        room.add(lampBar);
+
+        // Woven Vice City area rug in center of room
+        const rug = new THREE.Mesh(
+          new THREE.PlaneGeometry(Math.min(w * 0.48, 5.8), Math.min(d * 0.42, 4.2)),
+          new THREE.MeshStandardMaterial({
+            color: def.accentColor || 0x9d174d,
+            roughness: 0.92,
+            polygonOffset: true,
+            polygonOffsetFactor: -1,
+            polygonOffsetUnits: -1,
+          })
+        );
+        rug.rotation.x = -Math.PI / 2;
+        rug.position.set(0, 0.018, 0.6);
+        room.add(rug);
+
+        // Framed 80s Miami Vice artwork on side walls
+        const frameMat = new THREE.MeshStandardMaterial({ color: 0xd9a84e, metalness: 0.5, roughness: 0.4 });
+        const artMat = new THREE.MeshBasicMaterial({ color: def.accentColor || 0x00f5d4 });
+        for (const side of [-1, 1]) {
+          const frame = new THREE.Mesh(new THREE.BoxGeometry(0.08, 1.45, 2.05), frameMat);
+          frame.position.set(side * (w / 2 - 0.22), 2.35, -0.5);
+          const canvas = new THREE.Mesh(new THREE.BoxGeometry(0.1, 1.18, 1.78), artMat);
+          canvas.position.set(side * (w / 2 - 0.23), 2.35, -0.5);
+          room.add(frame, canvas);
+        }
+
+        // Potted tropical indoor palms in back corners (classic GTA Vice City interior touch)
+        for (const px of [-w / 2 + 1.1, w / 2 - 1.1]) {
+          const pot = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.24, 0.55, 8), this.sharedPotMat);
+          pot.position.set(px, 0.28, -d / 2 + 1.1);
+          const leaf = new THREE.Mesh(new THREE.ConeGeometry(0.65, 1.35, 7), this.sharedPlantMat);
+          leaf.position.set(px, 1.1, -d / 2 + 1.1);
+          room.add(pot, leaf);
+        }
+      }
 
       if (def.isRooftopOpenAir) {
         const railMat = new THREE.MeshStandardMaterial({
@@ -3180,7 +3478,19 @@ export class WorldBuilder {
         leftWall.position.set(-w / 2, h / 2, 0);
         const rightWall = new THREE.Mesh(new THREE.BoxGeometry(0.35, h, d), wallMat);
         rightWall.position.set(w / 2, h / 2, 0);
-        room.add(backWall, leftWall, rightWall);
+        // Real enclosed 4th front wall + full 3D ceiling so you are genuinely INSIDE the building
+        const frontWallL = new THREE.Mesh(new THREE.BoxGeometry(Math.max(1, (w - 2.6) / 2), h, 0.35), wallMat);
+        frontWallL.position.set(-(w + 2.6) / 4, h / 2, d / 2);
+        const frontWallR = new THREE.Mesh(new THREE.BoxGeometry(Math.max(1, (w - 2.6) / 2), h, 0.35), wallMat);
+        frontWallR.position.set((w + 2.6) / 4, h / 2, d / 2);
+        const frontTransom = new THREE.Mesh(new THREE.BoxGeometry(2.8, Math.max(0.5, h - 2.6), 0.35), wallMat);
+        frontTransom.position.set(0, 2.6 + Math.max(0.5, h - 2.6) / 2, d / 2);
+        const ceiling = new THREE.Mesh(
+          new THREE.BoxGeometry(w + 0.2, 0.24, d + 0.2),
+          new THREE.MeshStandardMaterial({ color: 0x1c1826, roughness: 0.85 })
+        );
+        ceiling.position.set(0, h + 0.08, 0);
+        room.add(backWall, leftWall, rightWall, frontWallL, frontWallR, frontTransom, ceiling);
       }
 
       this.addCollider(
@@ -3240,14 +3550,28 @@ export class WorldBuilder {
       signBoard.position.set(0, h - 1.15, -d / 2 + 0.26);
       room.add(signBoard);
 
-      const exitDoorMat = new THREE.MeshBasicMaterial({ color: 0xffb833 });
-      const exitFrame = new THREE.Mesh(new THREE.BoxGeometry(2.2, 2.5, 0.25), exitDoorMat);
-      exitFrame.position.set(0, 1.25, d / 2 - 0.15);
+      const doorFrame = new THREE.Mesh(
+        new THREE.BoxGeometry(2.5, 2.6, 0.24),
+        new THREE.MeshStandardMaterial({ color: 0x1e293b, metalness: 0.5, roughness: 0.35 })
+      );
+      doorFrame.position.set(0, 1.3, d / 2 - 0.12);
+      const doorGlass = new THREE.Mesh(
+        new THREE.BoxGeometry(2.05, 2.25, 0.28),
+        new THREE.MeshStandardMaterial({ color: 0x0f172a, emissive: new THREE.Color(0x00f5d4), emissiveIntensity: 0.22, roughness: 0.15 })
+      );
+      doorGlass.position.set(0, 1.22, d / 2 - 0.12);
+      const exitSign = new THREE.Mesh(
+        new THREE.PlaneGeometry(1.6, 0.58),
+        new THREE.MeshBasicMaterial({ map: ProceduralTextures.createExitSignTexture(), side: THREE.DoubleSide })
+      );
+      exitSign.position.set(0, 2.95, d / 2 - 0.15);
       const exitRing = new THREE.Mesh(
-        new THREE.RingGeometry(0.45, 0.75, 18),
+        new THREE.RingGeometry(0.42, 0.68, 20),
         new THREE.MeshBasicMaterial({
-          color: 0xffb833,
+          color: 0x00f5d4,
           side: THREE.DoubleSide,
+          transparent: true,
+          opacity: 0.85,
           polygonOffset: true,
           polygonOffsetFactor: -2,
           polygonOffsetUnits: -2,
@@ -3255,10 +3579,11 @@ export class WorldBuilder {
       );
       exitRing.rotation.x = -Math.PI / 2;
       exitRing.position.set(0, 0.06, d / 2 - 1.1);
-      room.add(exitFrame, exitRing);
+      room.add(doorFrame, doorGlass, exitSign, exitRing);
 
       this.populateInteriorFurniture(def.id, room);
 
+      room.visible = false;
       this.scene.add(room);
       this.interiorGroups.set(def.id, room);
     });
@@ -3388,7 +3713,23 @@ export class WorldBuilder {
       }
       const stool = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.24, 0.55, 10), velvetMat);
       stool.position.set(3.2, 0.28, -1.0);
-      room.add(stool);
+      // Chrome espresso machine + glowing bar bottles + 80s jukebox
+      const espresso = new THREE.Mesh(new THREE.BoxGeometry(0.85, 0.65, 0.72), brassMat);
+      espresso.position.set(5.0, 1.42, -2.8);
+      const jukebox = new THREE.Mesh(
+        new THREE.BoxGeometry(1.15, 1.85, 0.85),
+        new THREE.MeshStandardMaterial({ color: 0x3b173a, emissive: new THREE.Color(0xff2e93), emissiveIntensity: 0.45 })
+      );
+      jukebox.position.set(4.8, 0.92, 4.2);
+      room.add(stool, espresso, jukebox);
+      for (let b = 0; b < 5; b++) {
+        const bottle = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.08, 0.09, 0.36, 7),
+          new THREE.MeshBasicMaterial({ color: b % 2 === 0 ? 0x00f5d4 : 0xffb833 })
+        );
+        bottle.position.set(5.2, 1.28, -0.8 + b * 0.42);
+        room.add(bottle);
+      }
     } else if (id === 'int_ramen') {
       const redCounter = new THREE.Mesh(
         new THREE.BoxGeometry(8.8, 1.05, 1.6),
@@ -3629,51 +3970,72 @@ export class WorldBuilder {
     this.carMeshGroup.position.set(state.carState.x, 0, state.carState.z);
     this.carMeshGroup.rotation.y = state.carState.rotationY;
 
-    const lowerChassis = new THREE.Mesh(
-      new THREE.BoxGeometry(2.1, 0.62, 4.3),
-      new THREE.MeshStandardMaterial({ color: 0x1d222b, roughness: 0.4 })
-    );
-    lowerChassis.position.y = 0.48;
+    const paintMat = new THREE.MeshStandardMaterial({ color: 0xff2a85, roughness: 0.14, metalness: 0.72 });
+    const trimDarkMat = new THREE.MeshStandardMaterial({ color: 0x111827, roughness: 0.45, metalness: 0.35 });
+    const glassMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.08, metalness: 0.88 });
+    const chromeMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.15, metalness: 0.92 });
 
-    const upperBody = new THREE.Mesh(
-      new THREE.BoxGeometry(2.04, 0.52, 4.18),
-      new THREE.MeshStandardMaterial({ color: 0xf4f1ea, roughness: 0.28, metalness: 0.2 })
-    );
-    upperBody.position.y = 0.86;
+    const lowerChassis = new THREE.Mesh(new THREE.BoxGeometry(2.14, 0.42, 4.5), trimDarkMat);
+    lowerChassis.position.y = 0.4;
 
-    const cabin = new THREE.Mesh(
-      new THREE.BoxGeometry(1.78, 0.68, 2.15),
-      new THREE.MeshStandardMaterial({ color: 0x222938, roughness: 0.2, metalness: 0.5 })
-    );
-    cabin.position.set(0, 1.38, -0.15);
+    const mainBody = new THREE.Mesh(new THREE.BoxGeometry(2.08, 0.46, 4.35), paintMat);
+    mainBody.position.y = 0.76;
 
-    const headlightMat = new THREE.MeshBasicMaterial({ color: 0xfff5c0 });
-    const taillightMat = new THREE.MeshBasicMaterial({ color: 0xff2e2e });
+    // Sloped aerodynamic 80s supercar nose / hood
+    const hoodSlope = new THREE.Mesh(new THREE.BoxGeometry(1.98, 0.26, 1.5), paintMat);
+    hoodSlope.position.set(0, 0.88, 1.35);
+    hoodSlope.rotation.x = 0.14;
+
+    // Sleek angled cabin & tinted windshield
+    const cabin = new THREE.Mesh(new THREE.BoxGeometry(1.74, 0.56, 1.92), glassMat);
+    cabin.position.set(0, 1.24, -0.18);
+    const roofCap = new THREE.Mesh(new THREE.BoxGeometry(1.66, 0.1, 1.45), paintMat);
+    roofCap.position.set(0, 1.54, -0.22);
+
+    // 1986 GT Rear Spoiler & Dual Chrome Exhausts
+    const spoilerWing = new THREE.Mesh(new THREE.BoxGeometry(2.05, 0.08, 0.36), paintMat);
+    spoilerWing.position.set(0, 1.24, -2.02);
+    const spoilerL = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.28, 0.2), trimDarkMat);
+    spoilerL.position.set(-0.78, 1.08, -2.02);
+    const spoilerR = spoilerL.clone();
+    spoilerR.position.x = 0.78;
+    const exhaustL = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.07, 0.25, 8), chromeMat);
+    exhaustL.rotation.x = Math.PI / 2;
+    exhaustL.position.set(-0.55, 0.34, -2.28);
+    const exhaustR = exhaustL.clone();
+    exhaustR.position.x = 0.55;
+
+    // Glowing Twin Headlights + Wide 80s Vice Taillight Bar
+    const headlightMat = new THREE.MeshBasicMaterial({ color: 0xfff8cc });
+    const taillightMat = new THREE.MeshBasicMaterial({ color: 0xff1e42 });
     for (const hx of [-0.68, 0.68]) {
-      const hl = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.2, 0.12), headlightMat);
-      hl.position.set(hx, 0.82, 2.12);
-      const tl = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.2, 0.12), taillightMat);
-      tl.position.set(hx, 0.82, -2.12);
-      this.carMeshGroup.add(hl, tl);
+      const hl = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.16, 0.12), headlightMat);
+      hl.position.set(hx, 0.78, 2.2);
+      this.carMeshGroup.add(hl);
     }
+    const tailBar = new THREE.Mesh(new THREE.BoxGeometry(1.94, 0.18, 0.1), taillightMat);
+    tailBar.position.set(0, 0.82, -2.18);
 
-    const wheelGeo = new THREE.CylinderGeometry(0.38, 0.38, 0.26, 12);
-    const wheelMat = new THREE.MeshStandardMaterial({ color: 0x171a21, roughness: 0.7 });
+    const wheelGeo = new THREE.CylinderGeometry(0.39, 0.39, 0.28, 14);
+    const rimGeo = new THREE.CylinderGeometry(0.22, 0.22, 0.3, 10);
+    const wheelMat = new THREE.MeshStandardMaterial({ color: 0x111318, roughness: 0.75 });
     this.carWheelMeshes = [];
     for (const [wx, wz] of [
-      [-1.02, 1.32],
-      [1.02, 1.32],
-      [-1.02, -1.32],
-      [1.02, -1.32],
+      [-1.04, 1.36],
+      [1.04, 1.36],
+      [-1.04, -1.36],
+      [1.04, -1.36],
     ]) {
       const wheel = new THREE.Mesh(wheelGeo, wheelMat);
       wheel.rotation.z = Math.PI / 2;
-      wheel.position.set(wx, 0.38, wz);
+      wheel.position.set(wx, 0.39, wz);
+      const rim = new THREE.Mesh(rimGeo, chromeMat);
+      wheel.add(rim);
       this.carMeshGroup.add(wheel);
       this.carWheelMeshes.push(wheel);
     }
 
-    this.carMeshGroup.add(lowerChassis, upperBody, cabin);
+    this.carMeshGroup.add(lowerChassis, mainBody, hoodSlope, cabin, roofCap, spoilerWing, spoilerL, spoilerR, exhaustL, exhaustR, tailBar);
     this.scene.add(this.carMeshGroup);
 
     // 2. Retro Bicycle
@@ -4095,22 +4457,534 @@ export class WorldBuilder {
       this.scene.add(tree);
       this.foregroundOccluders.push(tree);
     });
+
+    // Vice City Coastal Palm Trees lining Central Town & Downtown Boulevards
+    const centralPalms = [
+      [-58, -7.2], [-42, -7.2], [-22, -7.2], [-10, -7.2], [6, -7.2], [22, -7.2], [44, -7.2],
+      [-58, 7.2], [-32, 7.2], [-12, 7.2], [4, 7.2], [24, 7.2], [44, 7.2],
+      [-20, -34], [4, -34], [22, -34], [64, -8], [64, 18], [92, -12], [92, 14],
+    ];
+    const pTrunkMat = new THREE.MeshStandardMaterial({ color: 0x7c5838, roughness: 0.85 });
+    const pFrondMat = new THREE.MeshStandardMaterial({ color: 0x22c55e, roughness: 0.65 });
+    centralPalms.forEach(([px, pz], idx) => {
+      const palm = new THREE.Group();
+      palm.position.set(px, 0, pz);
+      const leanDir = (idx % 2 === 0 ? 1 : -1) * 0.12;
+      let curX = 0;
+      let curY = 0;
+      for (let seg = 0; seg < 4; seg++) {
+        const segH = 2.05;
+        const rTop = 0.28 - seg * 0.032;
+        const rBot = 0.31 - seg * 0.032;
+        const trunkSeg = new THREE.Mesh(new THREE.CylinderGeometry(rTop, rBot, segH, 8), pTrunkMat);
+        trunkSeg.position.set(curX + leanDir * seg * 0.42, curY + segH / 2, 0);
+        trunkSeg.rotation.z = -leanDir * (seg + 1) * 0.35;
+        palm.add(trunkSeg);
+        curX += leanDir * seg * 0.18;
+        curY += segH - 0.08;
+      }
+      const crownX = curX + leanDir * 1.25;
+      for (let f = 0; f < 8; f++) {
+        const angle = (f / 8) * Math.PI * 2;
+        const frondGroup = new THREE.Group();
+        frondGroup.position.set(crownX, curY, 0);
+        frondGroup.rotation.y = -angle;
+        const inner = new THREE.Mesh(new THREE.BoxGeometry(1.75, 0.08, 0.58), pFrondMat);
+        inner.position.set(0.85, 0.15, 0);
+        inner.rotation.z = 0.16;
+        const outer = new THREE.Mesh(new THREE.BoxGeometry(1.65, 0.07, 0.44), pFrondMat);
+        outer.position.set(2.25, -0.22, 0);
+        outer.rotation.z = -0.42;
+        frondGroup.add(inner, outer);
+        palm.add(frondGroup);
+      }
+      this.scene.add(palm);
+    });
+  }
+
+  private buildImmersiveOpenWorldSetpieces(): void {
+    this.mooredYachts = [];
+    const curvedAsphaltMat = new THREE.MeshStandardMaterial({
+      color: 0x2b313e,
+      roughness: 0.72,
+      metalness: 0.14,
+      polygonOffset: true,
+      polygonOffsetFactor: -1,
+      polygonOffsetUnits: -1,
+    });
+    this.roadMaterials.push(curvedAsphaltMat);
+    const dashMat = new THREE.MeshBasicMaterial({ color: 0xfacc15 });
+    const palmTrunkMat = new THREE.MeshStandardMaterial({ color: 0x7c5838, roughness: 0.85 });
+    const palmLeafMat = new THREE.MeshStandardMaterial({ color: 0x22c55e, roughness: 0.65 });
+
+    // 1. Sweeping Curved Scenic Loops & Coastal Parkways
+    CURVED_ROAD_ARCS.forEach((arc, arcIdx) => {
+      const dTheta = (arc.endAngle - arc.startAngle) / arc.segments;
+      const segLen = Math.abs(dTheta) * arc.radius + 1.35;
+      for (let i = 0; i < arc.segments; i++) {
+        const midAngle = arc.startAngle + (i + 0.5) * dTheta;
+        const sx = arc.centerX + Math.cos(midAngle) * arc.radius;
+        const sz = arc.centerZ + Math.sin(midAngle) * arc.radius;
+        const segMesh = new THREE.Mesh(new THREE.PlaneGeometry(arc.roadWidth, segLen), curvedAsphaltMat);
+        segMesh.rotation.x = -Math.PI / 2;
+        segMesh.rotation.z = midAngle;
+        segMesh.position.set(sx, 0.042 + arcIdx * 0.0004 + (i % 5) * 0.0001, sz);
+        segMesh.receiveShadow = true;
+        this.scene.add(segMesh);
+
+        // Yellow dashed center stripe
+        if (i % 2 === 0) {
+          const dash = new THREE.Mesh(new THREE.PlaneGeometry(0.24, segLen * 0.52), dashMat);
+          dash.rotation.x = -Math.PI / 2;
+          dash.rotation.z = midAngle;
+          dash.position.set(sx, 0.052, sz);
+          this.scene.add(dash);
+        }
+
+        // Scenic palm or sakura tree along outer edge every 3rd segment
+        if (i % 3 === 1) {
+          const outR = arc.radius + arc.roadWidth * 0.78;
+          const tx = arc.centerX + Math.cos(midAngle) * outR;
+          const tz = arc.centerZ + Math.sin(midAngle) * outR;
+          const tree = new THREE.Group();
+          tree.position.set(tx, 0, tz);
+          const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.28, 6.2, 7), palmTrunkMat);
+          trunk.position.y = 3.1;
+          tree.add(trunk);
+          const crownColor = arc.centerX < 0 ? 0xff9ec4 : 0x22c55e;
+          const crownMat = arc.centerX < 0 ? new THREE.MeshStandardMaterial({ color: crownColor, roughness: 0.7 }) : palmLeafMat;
+          const crown = new THREE.Mesh(new THREE.SphereGeometry(2.1, 8, 8), crownMat);
+          crown.position.y = 6.4;
+          tree.add(crown);
+          this.scene.add(tree);
+        }
+      }
+    });
+
+    // 2. Drivable Elevated Highway Overpasses (Flyovers) matching PlayerController.computeGroundHeight
+    const concreteMat = new THREE.MeshStandardMaterial({ color: 0x64748b, roughness: 0.8 });
+    const railSteelMat = new THREE.MeshStandardMaterial({ color: 0xcbd5e1, metalness: 0.65, roughness: 0.35 });
+    ELEVATED_FLYOVERS.forEach((fly, fIdx) => {
+      const spanLen = fly.maxX - fly.minX - fly.rampLength * 2;
+      const midX = (fly.minX + fly.maxX) / 2;
+      const neonCol = fIdx % 2 === 0 ? 0x00f5d4 : 0xff2e93;
+      const neonGlowMat = new THREE.MeshBasicMaterial({ color: neonCol });
+
+      // Flat upper highway deck
+      const deck = new THREE.Mesh(new THREE.BoxGeometry(spanLen + 0.6, 0.55, fly.width), curvedAsphaltMat);
+      deck.position.set(midX, fly.deckHeight - 0.28, fly.z);
+      deck.receiveShadow = true;
+      this.scene.add(deck);
+
+      // Side guardrails + neon underglow edge strips
+      for (const side of [-1, 1]) {
+        const gz = fly.z + side * (fly.width / 2 - 0.16);
+        const rail = new THREE.Mesh(new THREE.BoxGeometry(spanLen + 0.6, 0.78, 0.22), railSteelMat);
+        rail.position.set(midX, fly.deckHeight + 0.38, gz);
+        const glow = new THREE.Mesh(new THREE.BoxGeometry(spanLen + 0.6, 0.16, 0.18), neonGlowMat);
+        glow.position.set(midX, fly.deckHeight - 0.45, gz);
+        this.scene.add(rail, glow);
+      }
+
+      // Concrete support columns under the elevated span
+      for (let px = fly.minX + fly.rampLength + 6; px <= fly.maxX - fly.rampLength - 6; px += 22) {
+        const pier = new THREE.Mesh(new THREE.CylinderGeometry(0.62, 0.78, fly.deckHeight - 0.4, 10), concreteMat);
+        pier.position.set(px, (fly.deckHeight - 0.4) / 2, fly.z);
+        this.scene.add(pier);
+      }
+
+      // West & East sloped approach ramps
+      const slopeLen = Math.hypot(fly.rampLength, fly.deckHeight);
+      const slopeAngle = Math.atan2(fly.deckHeight, fly.rampLength);
+      const westRamp = new THREE.Mesh(new THREE.BoxGeometry(slopeLen, 0.5, fly.width), curvedAsphaltMat);
+      westRamp.position.set(fly.minX + fly.rampLength / 2, fly.deckHeight / 2 - 0.24, fly.z);
+      westRamp.rotation.z = slopeAngle;
+      const eastRamp = new THREE.Mesh(new THREE.BoxGeometry(slopeLen, 0.5, fly.width), curvedAsphaltMat);
+      eastRamp.position.set(fly.maxX - fly.rampLength / 2, fly.deckHeight / 2 - 0.24, fly.z);
+      eastRamp.rotation.z = -slopeAngle;
+      this.scene.add(westRamp, eastRamp);
+    });
+
+    // 3. 8 Playable GTA Vice City Stunt Ramps
+    const rampBodyMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.65, metalness: 0.25 });
+    STUNT_RAMPS.forEach((ramp) => {
+      const grp = new THREE.Group();
+      grp.position.set(ramp.x, 0, ramp.z);
+      grp.rotation.y = ramp.yaw;
+      const slopeLen = Math.hypot(ramp.length, ramp.height);
+      const pitch = Math.atan2(ramp.height, ramp.length);
+
+      const deck = new THREE.Mesh(new THREE.BoxGeometry(ramp.width, 0.35, slopeLen), rampBodyMat);
+      deck.position.set(0, ramp.height / 2 - 0.12, 0);
+      deck.rotation.x = -pitch;
+      grp.add(deck);
+
+      const neonMat = new THREE.MeshBasicMaterial({ color: ramp.accentHex });
+      for (const sx of [-ramp.width / 2 + 0.2, ramp.width / 2 - 0.2]) {
+        const edge = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.22, slopeLen), neonMat);
+        edge.position.set(sx, ramp.height / 2 + 0.08, 0);
+        edge.rotation.x = -pitch;
+        grp.add(edge);
+      }
+      const lip = new THREE.Mesh(new THREE.BoxGeometry(ramp.width, 0.28, 0.28), neonMat);
+      lip.position.set(0, ramp.height + 0.06, ramp.length / 2 - 0.1);
+      const backWall = new THREE.Mesh(new THREE.BoxGeometry(ramp.width - 0.3, ramp.height, 0.35), rampBodyMat);
+      backWall.position.set(0, ramp.height / 2, ramp.length / 2 - 0.2);
+      grp.add(lip, backWall);
+      this.scene.add(grp);
+    });
+
+    // 4. Palm Lagoon, Boardwalk Pier & 36m Rotating Neon Ferris Wheel (X: 245, Z: 138)
+    const lagoonWater = new THREE.Mesh(
+      new THREE.CircleGeometry(46, 32),
+      new THREE.MeshStandardMaterial({
+        color: 0x06b6d4,
+        emissive: new THREE.Color(0x0891b2),
+        emissiveIntensity: 0.35,
+        roughness: 0.14,
+        metalness: 0.72,
+      })
+    );
+    lagoonWater.rotation.x = -Math.PI / 2;
+    lagoonWater.position.set(245, -0.02, 148);
+    this.scene.add(lagoonWater);
+
+    const boardwalk = new THREE.Mesh(new THREE.BoxGeometry(10, 0.4, 34), this.sharedTimberMat);
+    boardwalk.position.set(245, 0.22, 122);
+    this.scene.add(boardwalk);
+
+    // Giant Rotating Neon Ferris Wheel at (245, 134)
+    const fwBase = new THREE.Group();
+    fwBase.position.set(245, 0, 134);
+    const legMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, metalness: 0.5, roughness: 0.35 });
+    for (const side of [-1, 1]) {
+      const legA = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.45, 22, 8), legMat);
+      legA.position.set(side * 4.5, 10.5, -2.5);
+      legA.rotation.z = side * 0.22;
+      const legB = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.45, 22, 8), legMat);
+      legB.position.set(side * 4.5, 10.5, 2.5);
+      legB.rotation.z = side * 0.22;
+      fwBase.add(legA, legB);
+    }
+    const wheelSpin = new THREE.Group();
+    wheelSpin.position.set(0, 20.5, 0);
+    const rimMat = new THREE.MeshBasicMaterial({ color: 0xff2e93 });
+    const rimOuter = new THREE.Mesh(new THREE.TorusGeometry(15.5, 0.32, 8, 32), rimMat);
+    const rimInner = new THREE.Mesh(new THREE.TorusGeometry(10.5, 0.22, 8, 28), new THREE.MeshBasicMaterial({ color: 0x00f5d4 }));
+    wheelSpin.add(rimOuter, rimInner);
+    const gondolaCols = [0xff2e93, 0x00f5d4, 0xfacc15, 0x38bdf8, 0xa855f7, 0xfb923c];
+    for (let g = 0; g < 12; g++) {
+      const a = (g / 12) * Math.PI * 2;
+      const spoke = new THREE.Mesh(new THREE.BoxGeometry(0.16, 31.0, 0.16), legMat);
+      spoke.rotation.z = a;
+      wheelSpin.add(spoke);
+      const cab = new THREE.Mesh(
+        new THREE.BoxGeometry(1.7, 1.9, 1.5),
+        new THREE.MeshStandardMaterial({
+          color: gondolaCols[g % gondolaCols.length],
+          emissive: new THREE.Color(gondolaCols[g % gondolaCols.length]),
+          emissiveIntensity: 0.45,
+        })
+      );
+      cab.position.set(Math.cos(a) * 15.5, Math.sin(a) * 15.5, 0);
+      wheelSpin.add(cab);
+    }
+    fwBase.add(wheelSpin);
+    this.scene.add(fwBase);
+    this.ferrisWheelGroup = wheelSpin;
+
+    // 5. Vice Sunset Drive-In Theater (X: 215, Z: -76)
+    const driveIn = new THREE.Group();
+    driveIn.position.set(215, 0, -82);
+    const screenFrame = new THREE.Mesh(new THREE.BoxGeometry(26, 15, 1.4), new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.6 }));
+    screenFrame.position.set(0, 9.5, 0);
+    const screenTex = ProceduralTextures.createSignTexture(
+      'STARLIGHT DRIVE-IN ’86',
+      'MIDNIGHT DOUBLE FEATURE • VICE SUNSET',
+      '#1e1038',
+      '#ffe299',
+      '#ff2e93',
+      false
+    );
+    const screenGlow = new THREE.Mesh(
+      new THREE.PlaneGeometry(23.5, 12.6),
+      new THREE.MeshBasicMaterial({ map: screenTex })
+    );
+    screenGlow.position.set(0, 9.6, 0.78);
+    const postL = new THREE.Mesh(new THREE.BoxGeometry(1.1, 16, 1.2), concreteMat);
+    postL.position.set(-11, 8, -0.4);
+    const postR = postL.clone();
+    postR.position.x = 11;
+    driveIn.add(screenFrame, screenGlow, postL, postR);
+    this.scene.add(driveIn);
+    this.addCollider('bld_drivein_screen', 'Starlight Drive-In Screen', 215, -82, 26, 2.2);
+    // Parked classic cars watching the Drive-In
+    const driveInCols = [0xff2e93, 0x38bdf8, 0xfacc15, 0x22c55e, 0xf97316, 0xa855f7];
+    for (let dc = 0; dc < 6; dc++) {
+      this.createParkedSedan(201 + (dc % 3) * 12, -62 + Math.floor(dc / 3) * 9, Math.PI, driveInCols[dc], false);
+    }
+
+    // 6. Route 86 Neon Gas Station & Pitstop (X: 215, Z: 36)
+    const gasStation = new THREE.Group();
+    gasStation.position.set(215, 0, 36);
+    const canopyRoof = new THREE.Mesh(new THREE.BoxGeometry(18, 0.9, 10), new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.4 }));
+    canopyRoof.position.y = 5.4;
+    const canopyNeon = new THREE.Mesh(new THREE.BoxGeometry(18.3, 0.28, 10.3), new THREE.MeshBasicMaterial({ color: 0x00f5d4 }));
+    canopyNeon.position.y = 5.15;
+    gasStation.add(canopyRoof, canopyNeon);
+    for (const [cx, cz] of [[-7, -3.5], [7, -3.5], [-7, 3.5], [7, 3.5]]) {
+      const col = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.32, 5.4, 8), railSteelMat);
+      col.position.set(cx, 2.7, cz);
+      gasStation.add(col);
+    }
+    for (const px of [-4.2, -1.4, 1.4, 4.2]) {
+      const pump = new THREE.Mesh(new THREE.BoxGeometry(0.85, 1.85, 0.72), new THREE.MeshStandardMaterial({ color: 0xff2e93, roughness: 0.35 }));
+      pump.position.set(px, 0.92, 0);
+      gasStation.add(pump);
+    }
+    this.scene.add(gasStation);
+
+    // 7. Senbon Torii Tunnel curving toward Fujiyoshida (X: -202..-288, Z: -36)
+    const toriiRed = new THREE.MeshStandardMaterial({ color: 0xdc2626, roughness: 0.48 });
+    for (let t = 0; t < 18; t++) {
+      const frac = t / 17;
+      const tx = -202 - frac * 86;
+      const tz = -32 - Math.sin(frac * Math.PI) * 18;
+      const gate = new THREE.Group();
+      gate.position.set(tx, 0, tz);
+      gate.rotation.y = Math.PI / 2 + Math.cos(frac * Math.PI) * 0.35;
+      const pL = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.22, 4.4, 8), toriiRed);
+      pL.position.set(-1.7, 2.2, 0);
+      const pR = pL.clone();
+      pR.position.x = 1.7;
+      const topB = new THREE.Mesh(new THREE.BoxGeometry(4.6, 0.32, 0.4), toriiRed);
+      topB.position.set(0, 4.3, 0);
+      gate.add(pL, pR, topB);
+      this.scene.add(gate);
+    }
+
+    // 8. Sakura Canal, Floating Lanterns & Red Arch Footbridge (X: -245, Z: 48)
+    const canalWater = new THREE.Mesh(
+      new THREE.PlaneGeometry(18, 128),
+      new THREE.MeshStandardMaterial({
+        color: 0x0ea5e9,
+        emissive: new THREE.Color(0x0369a1),
+        emissiveIntensity: 0.32,
+        roughness: 0.14,
+        metalness: 0.74,
+      })
+    );
+    canalWater.rotation.x = -Math.PI / 2;
+    canalWater.position.set(-245, -0.02, 48);
+    this.scene.add(canalWater);
+
+    const archBridge = new THREE.Mesh(new THREE.BoxGeometry(22, 0.45, 5.2), toriiRed);
+    archBridge.position.set(-245, 0.45, 48);
+    this.scene.add(archBridge);
+    for (let fl = 0; fl < 8; fl++) {
+      const lantern = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.52, 0.45), new THREE.MeshBasicMaterial({ color: 0xffd485 }));
+      lantern.position.set(-245 + (fl % 2 === 0 ? -3.5 : 3.5), 0.28, 12 + fl * 10);
+      this.scene.add(lantern);
+    }
+
+    // 9. Fuji Highway Ramen Yatai Night Market (X: -220..-268, Z: -14)
+    for (let y = 0; y < 5; y++) {
+      const stall = new THREE.Group();
+      stall.position.set(-220 - y * 11, 0, -14);
+      const counter = new THREE.Mesh(new THREE.BoxGeometry(4.8, 1.1, 2.2), this.sharedTimberMat);
+      counter.position.y = 0.55;
+      const awning = new THREE.Mesh(new THREE.BoxGeometry(5.2, 0.25, 2.8), new THREE.MeshStandardMaterial({ color: y % 2 === 0 ? 0xdc2626 : 0x1d4ed8 }));
+      awning.position.y = 2.65;
+      const glowLantern = new THREE.Mesh(new THREE.SphereGeometry(0.32, 8, 8), new THREE.MeshBasicMaterial({ color: 0xffcf78 }));
+      glowLantern.position.set(0, 2.25, 1.25);
+      stall.add(counter, awning, glowLantern);
+      this.scene.add(stall);
+    }
+
+    // 10. Vice Bay Striped Lighthouse with Rotating Searchlight Beam (X: 745, Z: -95) + Moored Yachts
+    const lhGroup = new THREE.Group();
+    lhGroup.position.set(745, 0, -95);
+    for (let band = 0; band < 6; band++) {
+      const rBot = 3.2 - band * 0.28;
+      const rTop = 2.92 - band * 0.28;
+      const seg = new THREE.Mesh(
+        new THREE.CylinderGeometry(rTop, rBot, 4.6, 16),
+        new THREE.MeshStandardMaterial({ color: band % 2 === 0 ? 0xf8fafc : 0xdc2626, roughness: 0.45 })
+      );
+      seg.position.y = 2.3 + band * 4.6;
+      lhGroup.add(seg);
+    }
+    const lanternRoom = new THREE.Mesh(new THREE.CylinderGeometry(1.5, 1.5, 2.4, 14), new THREE.MeshBasicMaterial({ color: 0xfff3b0 }));
+    lanternRoom.position.y = 28.8;
+    const beamPivot = new THREE.Group();
+    beamPivot.position.y = 29.0;
+    const beamCone = new THREE.Mesh(
+      new THREE.ConeGeometry(8.5, 68, 14, 1, true),
+      new THREE.MeshBasicMaterial({ color: 0xfff3b0, transparent: true, opacity: 0.16, side: THREE.DoubleSide, depthWrite: false })
+    );
+    beamCone.rotation.z = Math.PI / 2;
+    beamCone.position.x = 34;
+    beamPivot.add(beamCone);
+    lhGroup.add(lanternRoom, beamPivot);
+    this.scene.add(lhGroup);
+    this.lighthouseBeamGroup = beamPivot;
+
+    // 6 Floating Luxury Yachts bobbing in Vice Bay & Palm Lagoon
+    const yachtCoords: Array<[number, number, number]> = [
+      [718, -32, 0.3], [735, 42, -0.4], [755, 18, 0.1], [728, -64, 0.8], [234, 152, 0.5], [258, 158, -0.6],
+    ];
+    const yachtHullMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.22, metalness: 0.2 });
+    const yachtTrimMat = new THREE.MeshStandardMaterial({ color: 0x0ea5e9, roughness: 0.3 });
+    yachtCoords.forEach(([yx, yz, yRot]) => {
+      const yacht = new THREE.Group();
+      yacht.position.set(yx, 0.2, yz);
+      yacht.rotation.y = yRot;
+      const hull = new THREE.Mesh(new THREE.BoxGeometry(3.2, 1.1, 9.4), yachtHullMat);
+      hull.position.y = 0.55;
+      const deck = new THREE.Mesh(new THREE.BoxGeometry(2.6, 1.15, 4.4), yachtTrimMat);
+      deck.position.set(0, 1.45, -0.6);
+      yacht.add(hull, deck);
+      this.scene.add(yacht);
+      this.mooredYachts.push(yacht);
+    });
+  }
+
+  private buildViceStreetDetails(): void {
+    // 1. Classic Red Fire Hydrants & Street Bins along main boulevards
+    const hydrantMat = new THREE.MeshStandardMaterial({ color: 0xdc2626, roughness: 0.4, metalness: 0.3 });
+    const binMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.65, metalness: 0.35 });
+    const hydrantX = [-120, -84, -46, -14, 18, 48, 355, 425, 495, 565, 635];
+    hydrantX.forEach((hx, i) => {
+      const zSide = i % 2 === 0 ? -6.2 : 6.2;
+      const hyd = new THREE.Group();
+      hyd.position.set(hx, 0, zSide);
+      const body = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.21, 0.78, 8), hydrantMat);
+      body.position.y = 0.39;
+      const cap = new THREE.Mesh(new THREE.SphereGeometry(0.2, 8, 8), hydrantMat);
+      cap.position.y = 0.78;
+      const nozzle = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 0.44, 6), hydrantMat);
+      nozzle.rotation.z = Math.PI / 2;
+      nozzle.position.y = 0.56;
+      hyd.add(body, cap, nozzle);
+      this.scene.add(hyd);
+
+      const bin = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.24, 0.88, 10), binMat);
+      bin.position.set(hx + 2.4, 0.44, zSide);
+      this.scene.add(bin);
+    });
+
+    // 2. Glowing Neon Vice City Boulevard Arches & Billboards
+    const archPositions = [-28, 12, 380, 520];
+    const archNeonColors = [0xff2e93, 0x00f5d4, 0xff2e93, 0x38bdf8];
+    const billboardLabels = [
+      { jp: 'サンセットFM 86.5', en: 'SUNSET FM 86.5 • NON-STOP 80s', bg: '#2d0e28', neon: 0xff2e93 },
+      { jp: 'サンセットモータース', en: 'SUNSET MOTORS • IMPORT TURBO', bg: '#0c2438', neon: 0x00f5d4 },
+      { jp: 'ハーバービューホテル', en: 'HARBOR VIEW • ROOMS $50', bg: '#2b1236', neon: 0xff4da6 },
+      { jp: 'フラミンゴクラブ 1986', en: 'FLAMINGO CLUB • OPEN ALL NIGHT', bg: '#0e1f33', neon: 0x38bdf8 },
+    ];
+    const pillarMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, metalness: 0.6, roughness: 0.35 });
+    archPositions.forEach((ax, idx) => {
+      const col = archNeonColors[idx % archNeonColors.length];
+      const lbl = billboardLabels[idx % billboardLabels.length];
+      const arch = new THREE.Group();
+      arch.position.set(ax, 0, 0);
+      const pL = new THREE.Mesh(new THREE.BoxGeometry(0.45, 9.2, 0.45), pillarMat);
+      pL.position.set(0, 4.6, -7.2);
+      const pR = pL.clone();
+      pR.position.z = 7.2;
+      const beam = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.55, 14.8), pillarMat);
+      beam.position.set(0, 9.0, 0);
+      const neonTube = new THREE.Mesh(
+        new THREE.BoxGeometry(0.62, 0.22, 14.4),
+        new THREE.MeshBasicMaterial({ color: col })
+      );
+      neonTube.position.set(0, 8.65, 0);
+
+      const signTex = ProceduralTextures.createSignTexture(
+        lbl.jp,
+        lbl.en,
+        lbl.bg,
+        '#ffffff',
+        '#' + lbl.neon.toString(16).padStart(6, '0'),
+        false
+      );
+      const board = new THREE.Mesh(
+        new THREE.BoxGeometry(0.32, 2.2, 8.6),
+        new THREE.MeshStandardMaterial({
+          map: signTex,
+          emissive: new THREE.Color(lbl.neon),
+          emissiveIntensity: 0.72,
+        })
+      );
+      board.position.set(0, 10.2, 0);
+      arch.add(pL, pR, beam, neonTube, board);
+      this.scene.add(arch);
+    });
+
+    // 3. Glass Neon Bus Shelters along Central & Saitama Avenues
+    const shelterCoords = [[-40, -7.2], [22, 7.2], [410, -7.8], [550, 7.8]];
+    const shelterFrameMat = new THREE.MeshStandardMaterial({ color: 0x334155, metalness: 0.55, roughness: 0.35 });
+    const shelterGlassMat = new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.28, side: THREE.DoubleSide });
+    shelterCoords.forEach(([sx, sz]) => {
+      const sh = new THREE.Group();
+      sh.position.set(sx, 0, sz);
+      const roof = new THREE.Mesh(new THREE.BoxGeometry(4.6, 0.16, 1.9), shelterFrameMat);
+      roof.position.y = 2.65;
+      const backGlass = new THREE.Mesh(new THREE.PlaneGeometry(4.3, 2.3), shelterGlassMat);
+      backGlass.position.set(0, 1.35, sz < 0 ? -0.85 : 0.85);
+      const neonEdge = new THREE.Mesh(new THREE.BoxGeometry(4.65, 0.1, 0.1), new THREE.MeshBasicMaterial({ color: 0x00f5d4 }));
+      neonEdge.position.set(0, 2.74, sz < 0 ? 0.92 : -0.92);
+      const bench = new THREE.Mesh(new THREE.BoxGeometry(3.4, 0.14, 0.55), this.sharedTimberMat);
+      bench.position.set(0, 0.52, sz < 0 ? -0.35 : 0.35);
+      sh.add(roof, backGlass, neonEdge, bench);
+      this.scene.add(sh);
+    });
+
+    // 4. Vice Bay Beach Umbrellas & Sun Loungers along Ocean Drive Sand (X: 668)
+    const umbColors = [0xff2e93, 0x00f5d4, 0xfacc15, 0x38bdf8, 0xfb923c];
+    for (let b = 0; b < 14; b++) {
+      const bz = -130 + b * 20;
+      const bx = 666 + (b % 2) * 8;
+      const col = umbColors[b % umbColors.length];
+      const spot = new THREE.Group();
+      spot.position.set(bx, 0, bz);
+      const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 2.4, 6), new THREE.MeshStandardMaterial({ color: 0xe2e8f0 }));
+      pole.position.y = 1.2;
+      const top = new THREE.Mesh(new THREE.ConeGeometry(1.55, 0.65, 8), new THREE.MeshStandardMaterial({ color: col, roughness: 0.55 }));
+      top.position.y = 2.4;
+      const lounger = new THREE.Mesh(new THREE.BoxGeometry(0.85, 0.24, 2.05), new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.6 }));
+      lounger.position.set(1.2, 0.16, 0);
+      spot.add(pole, top, lounger);
+      this.scene.add(spot);
+    }
+  }
+
+  public knockPedestrian(
+    ped: AmbientPedestrianNode,
+    impactDirX: number,
+    impactDirZ: number,
+    launchSpeed: number = 14.0
+  ): void {
+    const len = Math.max(0.01, Math.hypot(impactDirX, impactDirZ));
+    ped.knockedTimer = 6.0;
+    ped.velX = (impactDirX / len) * launchSpeed + (Math.random() - 0.5) * 3.0;
+    ped.velY = 6.8 + Math.random() * 3.2;
+    ped.velZ = (impactDirZ / len) * launchSpeed + (Math.random() - 0.5) * 3.0;
+    ped.spinVel = (Math.random() > 0.5 ? 1 : -1) * (9.5 + Math.random() * 4.5);
   }
 
   private buildNPCs(): void {
-    NPCS.forEach((npc) => {
-      const tex = ProceduralTextures.createCharacterSpriteTexture(
-        npc.id,
-        npc.palette,
-        npc.accessory,
-        0,
-        false
-      );
-      const mat = new THREE.SpriteMaterial({ map: tex, transparent: true });
-      const sprite = new THREE.Sprite(mat);
-      sprite.scale.set(2.15, 2.95, 1);
-      sprite.position.set(npc.position.x, npc.position.y + 1.44, npc.position.z);
-      this.scene.add(sprite);
+    NPCS.forEach((npc, idx) => {
+      const rig = buildViceCharacterRig({
+        palette: npc.palette,
+        garmentStyle: 'casual',
+        accessory: idx % 3 === 0 ? 'shades' : npc.accessory,
+        hawaiianShirt: idx % 4 === 1,
+        scale: 1.05,
+      });
+      rig.root.position.set(npc.position.x, npc.position.y, npc.position.z);
+      rig.root.rotation.y = npc.facingAngle || 0;
+      this.scene.add(rig.root);
 
       const shadowMesh = new THREE.Mesh(this.sharedShadowGeo, this.sharedShadowMat);
       shadowMesh.rotation.x = -Math.PI / 2;
@@ -4120,30 +4994,31 @@ export class WorldBuilder {
       const markerMesh = new THREE.Mesh(
         new THREE.SphereGeometry(0.18, 8, 8),
         new THREE.MeshBasicMaterial({
-          color: npc.id === 'npc_kenji' ? 0xffb833 : 0x7ce8ff,
+          color: npc.id === 'npc_kenji' ? 0xffb833 : 0xff2a85,
         })
       );
-      markerMesh.position.set(npc.position.x, npc.position.y + 3.22, npc.position.z);
+      markerMesh.position.set(npc.position.x, npc.position.y + 2.45, npc.position.z);
       this.scene.add(markerMesh);
 
       this.npcNodes.set(npc.id, {
         id: npc.id,
-        sprite,
+        sprite: rig.root,
+        rig,
         markerMesh,
         shadowMesh,
-        baseY: npc.position.y + 1.44,
+        baseY: npc.position.y,
       });
     });
   }
 
   private buildAmbientPedestrians(): void {
     const palettes = [
-      { hair: '#232733', top: '#d99b43', bottom: '#2b3d54', accent: '#ffffff', skin: '#f5d6be' },
-      { hair: '#3b2330', top: '#42d9e8', bottom: '#1f2436', accent: '#ff4da6', skin: '#f5d6be' },
-      { hair: '#2c221e', top: '#e8dfd1', bottom: '#4a5d4e', accent: '#c85a32', skin: '#f2cfb6' },
-      { hair: '#1d2432', top: '#e06a4b', bottom: '#2c3545', accent: '#ffe299', skin: '#f6d8c4' },
-      { hair: '#1e2436', top: '#2b4570', bottom: '#1b2234', accent: '#e63946', skin: '#f5d5be' },
-      { hair: '#4a3228', top: '#6ca188', bottom: '#2f3640', accent: '#ffd43b', skin: '#f2cfb6' },
+      { hair: '#1c1917', top: '#18a8b8', bottom: '#2a528a', accent: '#ff4da6', skin: '#e8b996' },
+      { hair: '#facc15', top: '#ff5ca8', bottom: '#f8fafc', accent: '#00f5d4', skin: '#ecc19c' },
+      { hair: '#27272a', top: '#f8fafc', bottom: '#e2e8f0', accent: '#00e5d4', skin: '#c68642' },
+      { hair: '#451a03', top: '#fb923c', bottom: '#1e3a5f', accent: '#fef08a', skin: '#e0ac69' },
+      { hair: '#18181b', top: '#a855f7', bottom: '#1e1b4b', accent: '#f472b6', skin: '#f1c27d' },
+      { hair: '#78350f', top: '#2dd4bf', bottom: '#f5f5f4', accent: '#fb7185', skin: '#d2996c' },
     ];
 
     const outdoorRoutes: Array<{
@@ -4295,18 +5170,16 @@ export class WorldBuilder {
 
     outdoorRoutes.forEach((r, idx) => {
       const pal = palettes[idx % palettes.length];
-      const tex = ProceduralTextures.createCharacterSpriteTexture(
-        `ped_out_${idx % 6}`,
-        pal,
-        undefined,
-        r.stationary ? 0 : 1,
-        idx % 2 === 0
-      );
-      const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true }));
+      const rig = buildViceCharacterRig({
+        palette: pal,
+        garmentStyle: idx % 5 === 2 ? 'summer_shorts' : 'casual',
+        accessory: idx % 3 === 0 ? 'shades' : idx % 5 === 0 ? 'cap' : undefined,
+        hawaiianShirt: idx % 3 === 1,
+        scale: 0.98,
+      });
       const by = r.baseY || 0;
-      sprite.scale.set(2.0, 2.8, 1);
-      sprite.position.set(r.startX, by + 1.38, r.startZ);
-      this.scene.add(sprite);
+      rig.root.position.set(r.startX, by, r.startZ);
+      this.scene.add(rig.root);
 
       const shadowMesh = new THREE.Mesh(this.sharedShadowGeo, this.sharedShadowMat);
       shadowMesh.rotation.x = -Math.PI / 2;
@@ -4314,7 +5187,8 @@ export class WorldBuilder {
       this.scene.add(shadowMesh);
 
       this.ambientPedestrians.push({
-        sprite,
+        sprite: rig.root,
+        rig,
         shadowMesh,
         startX: r.startX,
         endX: r.endX,
@@ -4362,17 +5236,18 @@ export class WorldBuilder {
 
     interiorOccupants.forEach((occ, idx) => {
       const pal = palettes[(idx + 2) % palettes.length];
-      const tex = ProceduralTextures.createCharacterSpriteTexture(
-        `ped_int_${idx % 6}`,
-        pal,
-        undefined,
-        occ.seated ? 3 : 0,
-        false
-      );
-      const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true }));
-      sprite.scale.set(2.0, 2.8, 1);
-      sprite.position.set(occ.x, 1.38, occ.z);
-      this.scene.add(sprite);
+      const rig = buildViceCharacterRig({
+        palette: pal,
+        garmentStyle: 'casual',
+        accessory: idx % 2 === 0 ? 'shades' : undefined,
+        hawaiianShirt: idx % 3 === 0,
+        scale: 0.98,
+      });
+      rig.root.position.set(occ.x, 0, occ.z);
+      if (occ.seated) {
+        animateViceCharacter(rig, 0, false, false, true, false);
+      }
+      this.scene.add(rig.root);
 
       const shadowMesh = new THREE.Mesh(this.sharedShadowGeo, this.sharedShadowMat);
       shadowMesh.rotation.x = -Math.PI / 2;
@@ -4380,7 +5255,8 @@ export class WorldBuilder {
       this.scene.add(shadowMesh);
 
       this.ambientPedestrians.push({
-        sprite,
+        sprite: rig.root,
+        rig,
         shadowMesh,
         startX: occ.x,
         endX: occ.x,
@@ -4390,22 +5266,21 @@ export class WorldBuilder {
         speed: 0,
         phaseOffset: idx,
         isStationary: true,
+        isSeated: occ.seated,
         interiorId: occ.interiorId,
       });
     });
 
-    // Generate 55 additional procedural neighborhood walkers across all 3 towns (total 185+ ambient pedestrians)
-    for (let p = 0; p < 55; p++) {
+    // Generate 175 procedural neighborhood walkers across all 3 towns (total 305+ living 3D pedestrians!)
+    for (let p = 0; p < 175; p++) {
       const pal = palettes[p % palettes.length];
-      const tex = ProceduralTextures.createCharacterSpriteTexture(
-        `ped_proc_${p % 6}`,
-        pal,
-        undefined,
-        1,
-        p % 2 === 0
-      );
-      const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true }));
-      sprite.scale.set(2.0, 2.8, 1);
+      const rig = buildViceCharacterRig({
+        palette: pal,
+        garmentStyle: p % 4 === 0 ? 'summer_shorts' : 'casual',
+        accessory: p % 3 === 0 ? 'shades' : undefined,
+        hawaiianShirt: p % 2 === 0,
+        scale: 0.98,
+      });
       const townBand = p % 3;
       const sx =
         townBand === 0
@@ -4415,8 +5290,8 @@ export class WorldBuilder {
             : -560 + (p * 19) % 240;
       const sz = ((p % 2 === 0 ? 1 : -1) * (5.4 + (p % 5) * 14));
       const ex = sx + (p % 2 === 0 ? 48 : -48);
-      sprite.position.set(sx, 1.38, sz);
-      this.scene.add(sprite);
+      rig.root.position.set(sx, 0, sz);
+      this.scene.add(rig.root);
 
       const shadowMesh = new THREE.Mesh(this.sharedShadowGeo, this.sharedShadowMat);
       shadowMesh.rotation.x = -Math.PI / 2;
@@ -4424,7 +5299,8 @@ export class WorldBuilder {
       this.scene.add(shadowMesh);
 
       this.ambientPedestrians.push({
-        sprite,
+        sprite: rig.root,
+        rig,
         shadowMesh,
         startX: sx,
         endX: ex,
@@ -4440,26 +5316,39 @@ export class WorldBuilder {
 
     // Build 14 Moving Ambient Highway Traffic Cars cruising the 3-Town Expressways!
     const trafficColors = [0xef4444, 0x3b82f6, 0xf59e0b, 0x10b981, 0xe879f9, 0x38bdf8, 0xfbbf24];
-    const trafficLanes = [
-      { startX: -620, endX: 680, z: 2.3, speed: 18, dir: 1 },
-      { startX: 680, endX: -620, z: -2.3, speed: 20, dir: -1 },
-      { startX: -220, endX: 640, z: 2.3, speed: 22, dir: 1 },
-      { startX: 640, endX: -220, z: -2.3, speed: 19, dir: -1 },
-      { startX: 280, endX: 720, z: -117.8, speed: 21, dir: 1 },
-      { startX: 720, endX: 280, z: -122.2, speed: 20, dir: -1 },
-      { startX: 280, endX: 720, z: 122.2, speed: 19, dir: 1 },
-      { startX: -620, endX: -260, z: 122.0, speed: 17, dir: 1 },
-      { startX: -260, endX: -620, z: 118.0, speed: 18, dir: -1 },
-      { startX: -580, endX: 580, z: -277.8, speed: 25, dir: 1 },
-      { startX: 580, endX: -580, z: -282.2, speed: 24, dir: -1 },
-      { startX: -580, endX: 580, z: 242.2, speed: 23, dir: 1 },
+    const trafficLanes: Array<{ startX: number; endX: number; z: number; speed: number; dir: number; axis?: 'x' | 'z' }> = [
+      { startX: -620, endX: 680, z: 2.3, speed: 18, dir: 1, axis: 'x' },
+      { startX: 680, endX: -620, z: -2.3, speed: 20, dir: -1, axis: 'x' },
+      { startX: -220, endX: 640, z: 2.3, speed: 22, dir: 1, axis: 'x' },
+      { startX: 640, endX: -220, z: -2.3, speed: 19, dir: -1, axis: 'x' },
+      { startX: 280, endX: 720, z: -117.8, speed: 21, dir: 1, axis: 'x' },
+      { startX: 720, endX: 280, z: -122.2, speed: 20, dir: -1, axis: 'x' },
+      { startX: 280, endX: 720, z: 122.2, speed: 19, dir: 1, axis: 'x' },
+      { startX: -620, endX: -260, z: 122.0, speed: 17, dir: 1, axis: 'x' },
+      { startX: -260, endX: -620, z: 118.0, speed: 18, dir: -1, axis: 'x' },
+      { startX: -580, endX: 580, z: -277.8, speed: 25, dir: 1, axis: 'x' },
+      { startX: 580, endX: -580, z: -282.2, speed: 24, dir: -1, axis: 'x' },
+      { startX: -580, endX: 580, z: 242.2, speed: 23, dir: 1, axis: 'x' },
+      // North-South Cross-Avenue Traffic for true 4-way living city intersections!
+      { startX: -220, endX: 220, z: -12.0, speed: 17, dir: 1, axis: 'z' },
+      { startX: 220, endX: -220, z: -16.0, speed: 18, dir: -1, axis: 'z' },
+      { startX: -210, endX: 210, z: 98.0, speed: 19, dir: 1, axis: 'z' },
+      { startX: 210, endX: -210, z: 94.0, speed: 18, dir: -1, axis: 'z' },
+      { startX: -320, endX: 320, z: 462.5, speed: 22, dir: 1, axis: 'z' },
+      { startX: 320, endX: -320, z: 457.5, speed: 21, dir: -1, axis: 'z' },
+      { startX: -290, endX: 290, z: 622.5, speed: 20, dir: 1, axis: 'z' },
+      { startX: 290, endX: -290, z: 617.5, speed: 21, dir: -1, axis: 'z' },
+      { startX: -280, endX: 280, z: -457.5, speed: 18, dir: 1, axis: 'z' },
+      { startX: 280, endX: -280, z: -462.5, speed: 19, dir: -1, axis: 'z' },
     ];
+    const hlMat = new THREE.MeshBasicMaterial({ color: 0xfff8cc });
+    const tlMat = new THREE.MeshBasicMaterial({ color: 0xff1e42 });
     trafficLanes.forEach((tl, idx) => {
       const carGroup = new THREE.Group();
       const bodyMat = new THREE.MeshStandardMaterial({
         color: trafficColors[idx % trafficColors.length],
-        roughness: 0.3,
-        metalness: 0.45,
+        roughness: 0.16,
+        metalness: 0.66,
       });
       const chassis = new THREE.Mesh(new THREE.BoxGeometry(3.8, 0.72, 1.8), bodyMat);
       chassis.position.y = 0.52;
@@ -4468,10 +5357,19 @@ export class WorldBuilder {
         new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.2 })
       );
       cabin.position.set(-0.2, 1.12, 0);
-      carGroup.add(chassis, cabin);
-      const initX = tl.startX + ((idx * 115) % Math.max(100, Math.abs(tl.endX - tl.startX))) * tl.dir;
-      carGroup.position.set(initX, 0.04, tl.z);
-      if (tl.dir < 0) carGroup.rotation.y = Math.PI;
+      const headBar = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.16, 1.5), hlMat);
+      headBar.position.set(1.92, 0.56, 0);
+      const tailBar = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.16, 1.5), tlMat);
+      tailBar.position.set(-1.92, 0.56, 0);
+      carGroup.add(chassis, cabin, headBar, tailBar);
+      const initCoord = tl.startX + ((idx * 115) % Math.max(100, Math.abs(tl.endX - tl.startX))) * tl.dir;
+      if (tl.axis === 'z') {
+        carGroup.position.set(tl.z, 0.04, initCoord);
+        carGroup.rotation.y = tl.dir > 0 ? -Math.PI / 2 : Math.PI / 2;
+      } else {
+        carGroup.position.set(initCoord, 0.04, tl.z);
+        if (tl.dir < 0) carGroup.rotation.y = Math.PI;
+      }
       this.scene.add(carGroup);
       this.ambientTrafficCars.push({
         group: carGroup,
@@ -4480,6 +5378,7 @@ export class WorldBuilder {
         z: tl.z,
         speed: tl.speed,
         dir: tl.dir,
+        axis: tl.axis || 'x',
       });
     });
   }
@@ -4621,6 +5520,26 @@ export class WorldBuilder {
   }
 
   public syncWithState(state: GameSaveData): void {
+    this.interiorGroups.forEach((group, intId) => {
+      group.visible = state.currentInterior === intId;
+    });
+    if (this.interiorPointLight) {
+      if (state.currentInterior && INTERIORS[state.currentInterior]) {
+        const def = INTERIORS[state.currentInterior];
+        this.interiorPointLight.position.set(def.roomCenter.x, def.roomCenter.y + 3.8, def.roomCenter.z);
+        this.interiorPointLight.intensity = 1.45;
+      } else {
+        this.interiorPointLight.intensity = 0;
+      }
+    }
+    for (let i = 0; i < this.ambientPedestrians.length; i++) {
+      const ped = this.ambientPedestrians[i];
+      if (ped.interiorId) {
+        const show = state.currentInterior === ped.interiorId;
+        ped.sprite.visible = show;
+        ped.shadowMesh.visible = show;
+      }
+    }
     this.collectibleNodes.forEach((node, itemId) => {
       const collected =
         state.collectedObjectIds.includes(itemId) || state.inventoryIds.includes(itemId);
@@ -4650,8 +5569,11 @@ export class WorldBuilder {
   public updateAnimations(
     elapsedTime: number,
     trainOverridden: boolean = false,
-    playerPos?: { x: number; z: number }
+    playerPos?: { x: number; z: number },
+    chaosPos?: { x: number; z: number; time: number } | null
   ): void {
+    const nowSec = performance.now() / 1000;
+    const chaosActive = Boolean(chaosPos && nowSec - chaosPos.time < 5.0);
     this.collectibleNodes.forEach((node) => {
       if (!node.group.visible) return;
       node.group.position.y = node.baseY + Math.sin(elapsedTime * 2.6 + node.baseY) * 0.14;
@@ -4662,34 +5584,100 @@ export class WorldBuilder {
 
     let npcIdx = 0;
     this.npcNodes.forEach((npc) => {
-      npc.markerMesh.position.y = npc.baseY + 1.76 + Math.sin(elapsedTime * 2.8 + npcIdx) * 0.12;
-      npc.sprite.scale.y = 2.95 + Math.sin(elapsedTime * 2.1 + npcIdx) * 0.04;
+      npc.markerMesh.position.y = npc.baseY + 2.45 + Math.sin(elapsedTime * 2.8 + npcIdx) * 0.12;
+      animateViceCharacter(npc.rig, elapsedTime + npcIdx * 0.7, false, false, false, false);
       npcIdx++;
     });
 
     for (let i = 0; i < this.ambientPedestrians.length; i++) {
       const ped = this.ambientPedestrians[i];
+      // Simulate ragdoll launch & tumble when rammed by a vehicle or hit by a weapon!
+      if (ped.knockedTimer && ped.knockedTimer > 0) {
+        const stepDt = 0.0167;
+        ped.knockedTimer -= stepDt;
+        if (ped.sprite.position.y > ped.baseY + 0.18 || (ped.velY || 0) > 0) {
+          ped.sprite.position.x += (ped.velX || 0) * stepDt;
+          ped.sprite.position.z += (ped.velZ || 0) * stepDt;
+          ped.velY = (ped.velY || 0) - 22.0 * stepDt;
+          ped.sprite.position.y = Math.max(ped.baseY + 0.18, ped.sprite.position.y + ped.velY * stepDt);
+          ped.sprite.rotation.x += (ped.spinVel || 8) * stepDt;
+          ped.sprite.rotation.z += (ped.spinVel || 8) * 0.65 * stepDt;
+          ped.velX = (ped.velX || 0) * 0.96;
+          ped.velZ = (ped.velZ || 0) * 0.96;
+        } else {
+          // Lying flat on the pavement
+          ped.sprite.rotation.x = Math.PI / 2;
+          ped.sprite.position.y = ped.baseY + 0.18;
+        }
+        ped.shadowMesh.position.x = ped.sprite.position.x;
+        ped.shadowMesh.position.z = ped.sprite.position.z;
+        if (ped.knockedTimer <= 0) {
+          ped.knockedTimer = 0;
+          ped.sprite.rotation.x = 0;
+          ped.sprite.rotation.z = 0;
+          ped.sprite.position.set(ped.startX, ped.baseY, ped.startZ);
+        }
+        continue;
+      }
       if (ped.isStationary) continue;
       if (playerPos) {
         const dx = ped.sprite.position.x - playerPos.x;
         const dz = ped.sprite.position.z - playerPos.z;
         if (dx * dx + dz * dz > 140 * 140) continue;
       }
-      const t = (Math.sin(elapsedTime * 0.28 * ped.speed + ped.phaseOffset) + 1) * 0.5;
-      const x = ped.startX + (ped.endX - ped.startX) * t;
-      const z = ped.startZ + (ped.endZ - ped.startZ) * t;
+      const prevX = ped.sprite.position.x;
+      const prevZ = ped.sprite.position.z;
+      let panicking = false;
+      let x = prevX;
+      let z = prevZ;
+      if (chaosActive && chaosPos && !ped.interiorId) {
+        const awayX = prevX - chaosPos.x;
+        const awayZ = prevZ - chaosPos.z;
+        const cDist = Math.hypot(awayX, awayZ);
+        if (cDist < 26.0 && cDist > 0.1) {
+          panicking = true;
+          x = prevX + (awayX / cDist) * 0.22;
+          z = prevZ + (awayZ / cDist) * 0.22;
+        }
+      }
+      if (!panicking) {
+        const t = (Math.sin(elapsedTime * 0.28 * ped.speed + ped.phaseOffset) + 1) * 0.5;
+        x = ped.startX + (ped.endX - ped.startX) * t;
+        z = ped.startZ + (ped.endZ - ped.startZ) * t;
+      }
       ped.sprite.position.x = x;
       ped.sprite.position.z = z;
+      ped.sprite.position.y = ped.baseY;
+      const moveDx = x - prevX;
+      const moveDz = z - prevZ;
+      if (moveDx * moveDx + moveDz * moveDz > 0.00001) {
+        ped.sprite.rotation.y = Math.atan2(moveDx, moveDz);
+      }
       ped.shadowMesh.position.x = x;
       ped.shadowMesh.position.z = z;
-      ped.sprite.position.y = ped.baseY + 1.38 + Math.abs(Math.sin(elapsedTime * 5.5 + i)) * 0.05;
+      animateViceCharacter(ped.rig, elapsedTime + ped.phaseOffset, true, panicking, false, false);
     }
 
     for (let c = 0; c < this.ambientTrafficCars.length; c++) {
       const tc = this.ambientTrafficCars[c];
       const span = Math.abs(tc.endX - tc.startX);
       const offset = ((elapsedTime * tc.speed + c * 95) % span);
-      tc.group.position.x = tc.startX + offset * tc.dir;
+      if (tc.axis === 'z') {
+        tc.group.position.z = tc.startX + offset * tc.dir;
+      } else {
+        tc.group.position.x = tc.startX + offset * tc.dir;
+      }
+    }
+    if (this.ferrisWheelGroup) {
+      this.ferrisWheelGroup.rotation.z = elapsedTime * 0.24;
+    }
+    if (this.lighthouseBeamGroup) {
+      this.lighthouseBeamGroup.rotation.y = elapsedTime * 0.65;
+    }
+    for (let y = 0; y < this.mooredYachts.length; y++) {
+      const yt = this.mooredYachts[y];
+      yt.position.y = 0.2 + Math.sin(elapsedTime * 1.9 + y * 1.4) * 0.14;
+      yt.rotation.z = Math.sin(elapsedTime * 1.3 + y) * 0.035;
     }
 
     if (this.commuterTrainGroup && !trainOverridden) {

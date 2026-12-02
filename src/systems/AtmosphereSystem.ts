@@ -38,21 +38,21 @@ const TIME_PRESETS: Record<TimeOfDay, AtmospherePreset> = {
     neonIntensity: 0.22,
   },
   sunset: {
-    skyHex: 0xd9683f,
-    fogHex: 0xc96248,
-    fogDensity: 0.0018,
-    hemiSkyHex: 0xffb37a,
-    hemiGroundHex: 0x3d2c36,
-    hemiIntensity: 0.76,
-    dirHex: 0xff8536,
-    dirIntensity: 1.02,
-    sunPos: [-65, 19, 16],
-    celestialHex: 0xff7b38,
-    hillHex: 0x3d3347,
-    windowGlowIntensity: 0.68,
+    skyHex: 0xc84b7a,
+    fogHex: 0xb64576,
+    fogDensity: 0.0015,
+    hemiSkyHex: 0xff9ec4,
+    hemiGroundHex: 0x301d3b,
+    hemiIntensity: 0.82,
+    dirHex: 0xff8a4c,
+    dirIntensity: 1.08,
+    sunPos: [-65, 22, 16],
+    celestialHex: 0xff5e7e,
+    hillHex: 0x3b264d,
+    windowGlowIntensity: 0.95,
     streetlightsOn: true,
-    lightPoolOpacity: 0.14,
-    neonIntensity: 0.82,
+    lightPoolOpacity: 0.18,
+    neonIntensity: 1.25,
   },
   evening: {
     skyHex: 0x223257,
@@ -96,6 +96,7 @@ export class AtmosphereSystem {
   private scene: THREE.Scene;
   private hemiLight: THREE.HemisphereLight;
   private dirLight: THREE.DirectionalLight;
+  private rimLight: THREE.DirectionalLight;
 
   private currentSkyColor: THREE.Color;
   private currentFogColor: THREE.Color;
@@ -157,6 +158,11 @@ export class AtmosphereSystem {
     this.dirLight.position.set(...TIME_PRESETS.sunset.sunPos);
     this.dirLight.castShadow = true;
     this.scene.add(this.dirLight);
+
+    // SkyGFX Xbox-style Rim Light (electric cyan-magenta edge highlight on 3D characters & cars)
+    this.rimLight = new THREE.DirectionalLight(0x38bdf8, 0.58);
+    this.rimLight.position.set(55, 28, -42);
+    this.scene.add(this.rimLight);
 
     this.rainPositions = new Float32Array(this.rainCount * 3);
     this.rainSpeeds = new Float32Array(this.rainCount);
@@ -269,6 +275,8 @@ export class AtmosphereSystem {
       this.hemiLight.intensity = this.targetPreset.hemiIntensity;
       this.dirLight.color.setHex(this.targetPreset.dirHex);
       this.dirLight.intensity = this.targetPreset.dirIntensity;
+      this.rimLight.color.setHex(tod === 'night' || tod === 'evening' ? 0xff2a85 : 0x00f5d4);
+      this.rimLight.intensity = tod === 'afternoon' ? 0.38 : 0.65;
     }
 
     streetlights.forEach((sl) => {
@@ -315,6 +323,9 @@ export class AtmosphereSystem {
 
   public setRainEnabled(enabled: boolean, roadMaterials?: THREE.MeshStandardMaterial[]): void {
     this.rainEnabled = enabled;
+    if (typeof document !== 'undefined' && document.body) {
+      document.body.classList.toggle('skygfx-rain-drops', enabled);
+    }
     if (this.rainPoints) {
       this.rainPoints.visible = enabled;
     }

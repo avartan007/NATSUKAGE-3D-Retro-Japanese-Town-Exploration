@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>NATSUKAGE (夏影) — 3D Retro Japanese Town Exploration</title>
+  <title>NATSUKAGE ’86 — Open-World 3D Coastal Driving &amp; Exploration</title>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
   <link rel="stylesheet" href="/src/styles/main.css" />
 </head>
@@ -11,144 +11,188 @@
   <div id="game-container">
     <canvas id="game-canvas"></canvas>
 
-    <!-- Title Screen -->
-    <section id="title-screen">
-      <div class="title-card">
-        <div class="title-era-stamp">1978 • 1986 • 1992 — LIVING WORLD 5.0 • 3 TOWNS • MT. FUJI • VICE VEHICLES</div>
-        <h1 class="title-kanji">夏 影</h1>
-        <div class="title-romaji">N A T S U K A G E</div>
+    <!-- Title Screen (1986 Sunset Boulevard Edition — Unslopped & Original IP) -->
+    <section id="title-screen" class="vice-title-screen">
+      <div class="title-card vice-title-card">
+        <div class="title-era-stamp vice-era-stamp">1986 Coastal Open World • Three Connected Towns</div>
+        <h1 class="title-kanji vice-logo-script">NATSUKAGE ’86</h1>
+        <div class="title-romaji vice-logo-sub">夏 影 • Sunset Boulevard</div>
         <p class="title-tagline">
-          Explore a 10x expanded 3-town open world: Natsukage Old Town, Saitama-Shintoshin Vice Metropolis &amp; Bay Marina,
-          and snow-capped Mount Fuji. Summon cars, bikes, military tanks, helicopters &amp; speedboats, build custom railway tracks,
-          and sing along to 80s/90s Saitama Blues.
+          Explore three connected towns from snow-capped Mount Fuji to Natsukage Old Town and Saitama Bay.
+          Drive curved coastal loops and elevated flyovers, hit stunt ramps, enter 20 building floors, outrun 6-star NCPD patrols, or fly above the skyline.
         </p>
         <div class="title-menu-buttons">
-          <button type="button" id="btn-title-new" class="retro-btn retro-btn-primary">
-            New Game (新しく始める)
+          <button type="button" id="btn-title-new" class="retro-btn retro-btn-primary vice-btn-hotpink">
+            Start New Game
           </button>
           <button type="button" id="btn-title-continue" class="retro-btn">
-            Continue (つづきから)
+            Continue Save
           </button>
           <button type="button" id="btn-title-settings" class="retro-btn">
-            Settings (環境設定)
+            Settings
           </button>
           <button type="button" id="btn-title-controls" class="retro-btn">
-            Controls (操作方法)
+            Controls
           </button>
         </div>
         <div class="title-quick-bar">
-          <button type="button" id="btn-title-music-toggle" class="pill-btn active-pill">📻 Radio &amp; Ambience: ON</button>
-          <button type="button" id="btn-title-tod-cycle" class="pill-btn">🌆 Preview Sky: Sunset 茜</button>
+          <button type="button" id="btn-title-music-toggle" class="pill-btn active-pill">Radio: On</button>
+          <button type="button" id="btn-title-tod-cycle" class="pill-btn">Sky: 1986 Sunset</button>
         </div>
         <div id="title-save-meta" class="title-save-status">
-          Checking LocalStorage save journal...
+          Checking browser save data...
+        </div>
+        <div class="title-privacy-note">
+          Runs 100% locally in your browser • Saves to LocalStorage only • No tracking, cookies, or accounts
         </div>
       </div>
     </section>
 
-    <!-- In-Game HUD (Minimal, Uncluttered Viewport Layout) -->
+    <!-- In-Game HUD (Authentic GTA Vice City Layout) -->
     <div id="game-hud" class="hidden">
+      <!-- Authentic GTA Vice City Top-Right HUD (Clock, Cash, Armor, Health, Weapon, 6 Wanted Stars) -->
+      <div id="vice-hud-topright" class="vice-hud-topright hud-interactive">
+        <div class="vice-hud-row-top">
+          <div class="vice-stats-col">
+            <div class="vice-clock-cash-row">
+              <span id="vice-clock" class="vice-clock">20:30</span>
+              <span id="vice-cash" class="vice-cash">$00002500</span>
+            </div>
+            <div class="vice-bars-row">
+              <div class="vice-bar-wrap" title="Body Armor">
+                <span class="vice-bar-icon" style="color:#38bdf8;">🛡</span>
+                <div class="vice-bar-track"><div id="vice-armor-fill" class="vice-bar-fill vice-armor-fill" style="width:100%;"></div></div>
+                <span id="vice-armor-val" class="vice-bar-num">100</span>
+              </div>
+              <div class="vice-bar-wrap" title="Health">
+                <span class="vice-bar-icon" style="color:#ff2e93;">♥</span>
+                <div class="vice-bar-track"><div id="vice-health-fill" class="vice-bar-fill vice-health-fill" style="width:100%;"></div></div>
+                <span id="vice-health-val" class="vice-bar-num">100</span>
+              </div>
+            </div>
+            <div id="vice-wanted-stars" class="vice-wanted-stars" title="VCPD Wanted Level (0–6 Stars)">
+              <span class="vice-star">★</span><span class="vice-star">★</span><span class="vice-star">★</span><span class="vice-star">★</span><span class="vice-star">★</span><span class="vice-star">★</span>
+            </div>
+          </div>
+
+          <!-- Active Weapon Slot Box (Click to Cycle or Press 1-6) -->
+          <button type="button" id="btn-vice-weapon-cycle" class="vice-weapon-box" title="Click or press 1–6 to switch weapon • Press [F] or Right-Click to Fire">
+            <div id="vice-weapon-icon" class="vice-weapon-icon">🔫</div>
+            <div id="vice-weapon-name" class="vice-weapon-name">Colt .45</div>
+            <div id="vice-weapon-ammo" class="vice-weapon-ammo">120</div>
+          </button>
+        </div>
+
+        <div class="vice-quick-actions">
+          <button type="button" id="btn-vice-fire" class="vice-action-btn" title="Fire Equipped Weapon [F]">Fire <kbd>F</kbd></button>
+          <button type="button" id="btn-vice-carjack" class="vice-action-btn" title="Steal Nearest Car [G]">Carjack <kbd>G</kbd></button>
+          <button type="button" id="btn-hud-menu-toggle" class="vice-action-btn vice-action-primary" title="Open Missions, Cheats &amp; Menus [Tab]">Menu <kbd>Tab</kbd></button>
+        </div>
+      </div>
+
+      <!-- Compact Top-Left District & Radio Strip (Minimal, Collapsible) -->
       <div class="hud-top-bar">
-        <div class="hud-district-card hud-interactive">
+        <div class="hud-district-card vice-district-card hud-interactive">
           <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
-            <div id="hud-district-jp" class="hud-district-jp">昭和旧市街</div>
+            <div id="hud-district-en" class="hud-district-en" style="font-size:14px; color:#ff4da6;">Showa Old Town</div>
             <div style="display:flex; align-items:center; gap:5px;">
               <span id="hud-floor-badge" class="quest-pill quest-pill-active hidden">1F</span>
-              <button type="button" id="btn-hud-collapse-left" class="pill-btn" title="Minimize / Expand Quest &amp; Radio HUD" style="padding:1px 6px; font-size:10px;">▾ HUD</button>
+              <button type="button" id="btn-hud-collapse-left" class="pill-btn" title="Show/Hide Radio &amp; Side Info" style="padding:1px 6px; font-size:10px;">▾ Radio</button>
             </div>
           </div>
-          <div id="hud-district-en" class="hud-district-en">Showa Old Town</div>
-          <div id="hud-district-era" class="hud-district-era">1978 • Wooden Shopfronts</div>
-        </div>
-
-        <!-- Top-Right Compact Controls: Menu Drawer Button + Minimap -->
-        <div class="hud-top-right-cluster hud-interactive">
-          <div class="hud-top-quick-row">
-            <button type="button" id="btn-hud-menu-toggle" class="retro-btn retro-btn-primary" style="padding:5px 11px; font-size:11.5px;">
-              ☰ Menu, Vehicles &amp; Sky [Tab]
-            </button>
-          </div>
-          <div class="hud-minimap-box">
-            <canvas id="minimap-canvas" width="224" height="128"></canvas>
-            <div class="minimap-caption">
-              <span>● You</span>
-              <span style="color:#ffd43b;">◎ Quest</span>
-              <span style="color:#42d9e8;">■ Door</span>
-              <span style="color:#ff922b;">▲ Fuji/Vice</span>
-            </div>
-          </div>
+          <div id="hud-district-jp" class="hud-district-jp" style="font-size:11.5px; color:#38bdf8;">昭和旧市街</div>
+          <div id="hud-district-era" class="hud-district-era">1986 • Vice Open World</div>
         </div>
       </div>
 
-      <!-- Collapsible Menu Drawer (Hides Day/Seasons, Vehicle Summon & Bottom Options off-screen while playing!) -->
+      <!-- Collapsible Command, Missions & Vehicle Spawner Drawer [Tab] -->
       <div id="hud-menu-drawer" class="hud-menu-drawer hud-interactive hidden">
         <div class="drawer-section-header">
-          <span>🌤️ SEASON, TIME OF DAY &amp; WEATHER</span>
-          <button type="button" id="btn-hud-drawer-close" class="pill-btn" style="padding:1px 7px;">✕ Close [Tab]</button>
+          <span>Street Missions</span>
+          <button type="button" id="btn-hud-drawer-close" class="pill-btn">Close <kbd>Tab</kbd></button>
         </div>
-        <div class="hud-atmosphere-bar">
-          <button type="button" id="btn-season-summer" class="pill-btn active-pill" title="Nostalgic Summer">🌿 Summer 夏</button>
-          <button type="button" id="btn-season-spring" class="pill-btn" title="Cherry Blossom Spring">🌸 Sakura 春</button>
-          <button type="button" id="btn-season-winter" class="pill-btn" title="Snowy Winter">❄️ Snow 冬</button>
-          <span style="opacity:0.35;">|</span>
-          <button type="button" id="btn-tod-afternoon" class="pill-btn">Afternoon 昼</button>
-          <button type="button" id="btn-tod-sunset" class="pill-btn active-pill">Sunset 茜</button>
-          <button type="button" id="btn-tod-evening" class="pill-btn">Evening 宵</button>
-          <button type="button" id="btn-tod-night" class="pill-btn">Night 夜</button>
-          <button type="button" id="btn-hud-rain" class="pill-btn">Rain: OFF ☁</button>
-          <button type="button" id="btn-hud-mute" class="pill-btn">Audio: ON 🔊</button>
+        <div class="vice-missions-drawer-grid">
+          <button type="button" id="btn-vm-race" class="pill-btn">Street Race ($5k)</button>
+          <button type="button" id="btn-vm-rampage" class="pill-btn">Neon Rampage ($7.5k)</button>
+          <button type="button" id="btn-vm-heli" class="pill-btn">Heli Sky Run ($10k)</button>
+          <button type="button" id="btn-vm-heist" class="pill-btn">Syndicate Heist ($15k)</button>
+          <button type="button" id="btn-vm-smuggler" class="pill-btn">Smuggler Run ($12k)</button>
         </div>
 
-        <!-- GTA Vice-Style Cheat Code & Instant Vehicle Spawner (Inside Menu Drawer) -->
+        <div class="drawer-section-header">
+          <span>Sandbox Codes &amp; Vehicles</span>
+        </div>
         <div id="hud-cheat-card" class="hud-cheat-card">
           <div class="radio-header-row">
-            <span class="radio-brand" style="color:#fb7185;">🎮 VICE CHEAT &amp; VEHICLE SPAWNER</span>
-            <button type="button" id="btn-car-speed-boost" class="pill-btn" title="Cycle Car Speed Multiplier">⚡ Speed: 1.5x</button>
+            <span class="radio-brand">Quick Spawn &amp; Tuning</span>
+            <button type="button" id="btn-car-speed-boost" class="pill-btn" title="Cycle Car Speed Multiplier">Speed: 1.5x</button>
           </div>
           <div class="cheat-input-row">
-            <input id="input-cheat-code" type="text" placeholder="Type CAR, BIKE, TANK, HELI, BOAT" />
-            <button type="button" id="btn-cheat-apply" class="pill-btn active-pill">Summon</button>
+            <input id="input-cheat-code" type="text" placeholder="CAR, BIKE, TANK, HELI, BOAT, WEAPONS, NOCOPS, CASH" />
+            <button type="button" id="btn-cheat-apply" class="pill-btn active-pill">Apply</button>
           </div>
           <div class="radio-controls-row">
-            <button type="button" id="btn-cheat-car" class="pill-btn" title="Type CAR">🚗 Car</button>
-            <button type="button" id="btn-cheat-bike" class="pill-btn" title="Type BIKE">🚲 Bike</button>
-            <button type="button" id="btn-cheat-tank" class="pill-btn" title="Type TANK">🪖 Tank</button>
-            <button type="button" id="btn-cheat-heli" class="pill-btn" title="Type HELI">🚁 Heli</button>
-            <button type="button" id="btn-cheat-boat" class="pill-btn" title="Type BOAT">🚤 Boat</button>
+            <button type="button" id="btn-cheat-car" class="pill-btn">Car</button>
+            <button type="button" id="btn-cheat-bike" class="pill-btn">Bike</button>
+            <button type="button" id="btn-cheat-tank" class="pill-btn">Tank</button>
+            <button type="button" id="btn-cheat-heli" class="pill-btn">Heli</button>
+            <button type="button" id="btn-cheat-boat" class="pill-btn">Boat</button>
+          </div>
+          <div class="radio-controls-row" style="margin-top:4px;">
+            <button type="button" id="btn-cheat-weapons" class="pill-btn">All Guns</button>
+            <button type="button" id="btn-cheat-heal" class="pill-btn">Full Health</button>
+            <button type="button" id="btn-cheat-nocops" class="pill-btn">Clear Stars</button>
+            <button type="button" id="btn-cheat-wanted" class="pill-btn">+2 Stars</button>
+            <button type="button" id="btn-cheat-cash" class="pill-btn">+$50k</button>
           </div>
         </div>
 
-        <div class="drawer-section-header" style="margin-top:4px;">
-          <span>🧭 TOWN MENUS, WARDROBE &amp; TRACK BUILDER</span>
+        <div class="drawer-section-header">
+          <span>Sky, Season &amp; Weather</span>
+        </div>
+        <div class="hud-atmosphere-bar">
+          <button type="button" id="btn-season-summer" class="pill-btn active-pill">Summer</button>
+          <button type="button" id="btn-season-spring" class="pill-btn">Sakura</button>
+          <button type="button" id="btn-season-winter" class="pill-btn">Winter</button>
+          <span style="opacity:0.3;">|</span>
+          <button type="button" id="btn-tod-afternoon" class="pill-btn">Day</button>
+          <button type="button" id="btn-tod-sunset" class="pill-btn active-pill">Sunset</button>
+          <button type="button" id="btn-tod-evening" class="pill-btn">Dusk</button>
+          <button type="button" id="btn-tod-night" class="pill-btn">Night</button>
+          <button type="button" id="btn-hud-rain" class="pill-btn">Rain: Off</button>
+          <button type="button" id="btn-hud-mute" class="pill-btn">Audio: On</button>
+        </div>
+
+        <div class="drawer-section-header">
+          <span>World Menus</span>
         </div>
         <div class="hud-action-buttons">
-          <button type="button" id="btn-hud-track-builder" class="retro-btn">🛤️ [B] Track Builder</button>
-          <button type="button" id="btn-hud-wardrobe" class="retro-btn">👘 [C] Wardrobe</button>
-          <button type="button" id="btn-hud-quests" class="retro-btn">[J] Quest Journal</button>
-          <button type="button" id="btn-hud-inventory" class="retro-btn">[I] Inventory &amp; Memories</button>
-          <button type="button" id="btn-hud-map" class="retro-btn">[M] Town Map</button>
+          <button type="button" id="btn-hud-track-builder" class="retro-btn">Track Builder [B]</button>
+          <button type="button" id="btn-hud-wardrobe" class="retro-btn">Wardrobe [C]</button>
+          <button type="button" id="btn-hud-quests" class="retro-btn">Quests [J]</button>
+          <button type="button" id="btn-hud-inventory" class="retro-btn">Inventory [I]</button>
+          <button type="button" id="btn-hud-map" class="retro-btn">City Map [M]</button>
           <button type="button" id="btn-hud-save" class="retro-btn">Save Game</button>
-          <button type="button" id="btn-hud-pause" class="retro-btn">[Esc] Pause</button>
+          <button type="button" id="btn-hud-pause" class="retro-btn">Pause [Esc]</button>
         </div>
       </div>
 
-      <!-- Compact Left Quest, Radio & Active Vehicle Column -->
-      <div id="hud-left-column" class="hud-side-column">
+      <!-- Compact Left Radio & Active Vehicle Column (Starts collapsed for pure GTA viewport!) -->
+      <div id="hud-left-column" class="hud-side-column hud-left-collapsed">
         <div id="hud-quest-card" class="hud-quest-card hud-interactive">
           <div class="quest-header-row">
-            <span id="hud-quest-status-pill" class="quest-pill quest-pill-active">ACTIVE QUEST</span>
-            <span style="font-size: 10.5px; color: #e8dabf;">Items: <strong id="hud-inventory-count">0/14</strong> • Spots: <strong id="hud-landmarks-count">4/24</strong></span>
+            <span id="hud-quest-status-pill" class="quest-pill quest-pill-active">STORY</span>
+            <span style="font-size: 10px; color: #e8dabf;">Items: <strong id="hud-inventory-count">0/14</strong> • Spots: <strong id="hud-landmarks-count">4/24</strong></span>
           </div>
-          <div id="hud-quest-title" class="hud-quest-title">The Forgotten Cassette (忘れられたカセットテープ)</div>
+          <div id="hud-quest-title" class="hud-quest-title">The Forgotten Cassette</div>
           <div id="hud-quest-step" class="hud-quest-step">Step 1 of 3</div>
-          <div id="hud-quest-obj" class="hud-quest-obj">Speak with Kenji Morimoto outside Tasogare Records.</div>
-          <div id="hud-quest-hint" class="hud-quest-hint">Walk west in Showa Old Town (X: -36, Z: -6.5).</div>
+          <div id="hud-quest-obj" class="hud-quest-obj">Speak with Kenji outside Tasogare Records.</div>
+          <div id="hud-quest-hint" class="hud-quest-hint">Walk west (X: -36, Z: -6.5).</div>
         </div>
 
-        <!-- Compact NATSUKAGE RADIO Player + 80s/90s Saitama Blues Sing-Along Ticker -->
         <div id="hud-radio-card" class="hud-radio-card hud-interactive">
           <div class="radio-header-row">
-            <span class="radio-brand">📻 SAITAMA BLUES FM</span>
+            <span class="radio-brand">📻 VICE FM / SAITAMA BLUES</span>
             <span id="hud-radio-status" class="radio-badge">ON AIR</span>
           </div>
           <div id="hud-radio-title" class="radio-track-title">Saitama Midnight Blues '88</div>
@@ -158,30 +202,99 @@
             <div id="hud-lyric-jp" style="font-size:10px; color:#f6eedb;">「終電後の大宮、ネオンが滲む国道17号…」</div>
           </div>
           <div class="radio-controls-row">
-            <button type="button" id="btn-radio-prev" class="pill-btn" title="Previous Track">⏮ Prev</button>
-            <button type="button" id="btn-radio-playpause" class="pill-btn active-pill" title="Play / Pause Radio">⏸ Pause</button>
-            <button type="button" id="btn-radio-next" class="pill-btn" title="Next Track">⏭ Next</button>
-            <button type="button" id="btn-radio-singalong" class="pill-btn" title="Toggle Vocal Sing-Along">🎤 Sing: Lyrics</button>
-            <input id="input-radio-volume" type="range" min="0" max="1" step="0.05" value="0.78" title="Music Volume" style="width: 48px;" />
+            <button type="button" id="btn-radio-prev" class="pill-btn">⏮</button>
+            <button type="button" id="btn-radio-playpause" class="pill-btn active-pill">⏸</button>
+            <button type="button" id="btn-radio-next" class="pill-btn">⏭</button>
+            <button type="button" id="btn-radio-singalong" class="pill-btn">🎤 Vocal</button>
+            <input id="input-radio-volume" type="range" min="0" max="1" step="0.05" value="0.78" style="width: 48px;" />
           </div>
         </div>
 
-        <!-- Dynamic Vehicle / Helicopter Sky Flight / Seat / Interior Status Card -->
         <div id="hud-mode-card" class="hud-mode-card hud-interactive hidden">
           <div class="mode-header-row">
             <span id="hud-mode-badge" class="quest-pill quest-pill-active">DRIVING</span>
             <span id="hud-speed-display" class="mode-speed-readout">0 km/h</span>
           </div>
           <div id="hud-mode-label" class="hud-quest-title">1986 Sprinter Coupe</div>
-          <div id="hud-mode-sub" class="hud-quest-hint">W/S: Accel/Reverse • A/D: Steer • Space: Brake • E: Exit</div>
+          <div id="hud-mode-sub" class="hud-quest-hint">W/S: Accel • A/D: Steer • F: Fire • E: Exit</div>
           <div class="mode-actions-row">
-            <button type="button" id="btn-mode-exit" class="pill-btn active-pill">[E] Exit / Stand Up</button>
-            <button type="button" id="btn-heli-up" class="pill-btn active-pill hidden">▲ Ascend Sky [Space]</button>
+            <button type="button" id="btn-mode-exit" class="pill-btn active-pill">[E] Exit</button>
+            <button type="button" id="btn-heli-up" class="pill-btn active-pill hidden">▲ Ascend [Space]</button>
             <button type="button" id="btn-heli-down" class="pill-btn hidden">▼ Descend [Shift]</button>
             <button type="button" id="btn-car-reset" class="pill-btn hidden">Reset Car</button>
-            <button type="button" id="btn-tank-fire" class="pill-btn active-pill hidden">🔥 [F] Fire Cannon</button>
+            <button type="button" id="btn-tank-fire" class="pill-btn active-pill hidden">🔥 [F] Cannon</button>
           </div>
         </div>
+      </div>
+
+      <!-- Bottom-Left Circular GTA Vice City Radar Minimap -->
+      <div class="vice-radar-dock hud-interactive">
+        <div class="vice-radar-ring">
+          <canvas id="minimap-canvas" width="164" height="164"></canvas>
+        </div>
+      </div>
+
+      <!-- Active GTA Mission Objective & Countdown Bar (Bottom-Center) -->
+      <div id="vice-mission-bar" class="vice-mission-bar hud-interactive hidden">
+        <div class="vice-mission-top">
+          <span id="vice-mission-title" class="vice-mission-title">MISSION: OCEAN BEACH RACE</span>
+          <span id="vice-mission-timer" class="vice-mission-timer">02:00</span>
+        </div>
+        <div id="vice-mission-obj" class="vice-mission-obj">Drive through the cyan checkpoint ahead!</div>
+      </div>
+
+      <!-- Smooth GTA Building Entry/Exit Fade Curtain -->
+      <div id="vice-fade-curtain" class="vice-fade-curtain"></div>
+
+      <!-- Crisp Combat Target-Lock Reticle & Hitmarker -->
+      <div id="vice-reticle" class="vice-reticle hidden" aria-hidden="true">
+        <div class="vice-reticle-ring">
+          <span class="vice-reticle-dot"></span>
+        </div>
+        <div id="vice-hitmarker" class="vice-hitmarker"></div>
+        <div id="vice-lock-badge" class="vice-lock-badge hidden">NCPD LOCKED — [F] BLAST</div>
+      </div>
+
+      <!-- Live Busted Warning Meter (only visible when an officer is actively trying to arrest you) -->
+      <div id="vice-bust-warning" class="vice-bust-warning hidden">
+        <div class="vice-bust-label">NCPD CLOSING IN — MOVE AWAY</div>
+        <div class="vice-bust-track"><div id="vice-bust-fill" class="vice-bust-fill" style="width:0%;"></div></div>
+      </div>
+
+      <!-- Real-Game Digital Vehicle Speedometer & Altitude Gauge (Bottom-Right when in Vehicle) -->
+      <div id="vice-speedo" class="vice-speedo hidden" aria-live="polite">
+        <div class="vice-speedo-top">
+          <span id="vice-speedo-val" class="vice-speedo-val">0</span>
+          <span id="vice-speedo-unit" class="vice-speedo-unit">km/h</span>
+        </div>
+        <div class="vice-speedo-track"><div id="vice-speedo-fill" class="vice-speedo-fill" style="width:0%;"></div></div>
+        <div class="vice-speedo-meta">
+          <span id="vice-speedo-vehicle">Sports Coupe</span>
+          <span id="vice-speedo-gear">G1</span>
+        </div>
+      </div>
+
+      <!-- Vice City Interior Service Bar (clean bottom-center glass dock when indoors) -->
+      <div id="vice-interior-bar" class="vice-interior-bar hud-interactive hidden">
+        <div class="vice-int-header">
+          <span id="vice-int-title" class="vice-int-title">Kissaten Kohaku</span>
+          <span id="vice-int-floor" class="vice-int-floor">1F</span>
+          <span id="vice-int-sub" class="vice-int-sub">Interior Services</span>
+        </div>
+        <div class="vice-int-actions">
+          <button type="button" id="btn-int-buy-food" class="vice-int-btn">Meal +40 HP <span class="vice-int-price">$25</span></button>
+          <button type="button" id="btn-int-buy-armor" class="vice-int-btn">Armor +50 <span class="vice-int-price">$120</span></button>
+          <button type="button" id="btn-int-buy-ammo" class="vice-int-btn">Ammo Refill <span class="vice-int-price">$200</span></button>
+          <button type="button" id="btn-int-wardrobe" class="vice-int-btn">Wardrobe <kbd>C</kbd></button>
+          <button type="button" id="btn-int-save" class="vice-int-btn">Save</button>
+          <button type="button" id="btn-int-exit" class="vice-int-btn vice-int-exit">Exit Street <kbd>E</kbd></button>
+        </div>
+      </div>
+
+      <!-- Fullscreen GTA Overlay Banner (WASTED / BUSTED / MISSION PASSED!) -->
+      <div id="vice-overlay-banner" class="vice-overlay-banner hidden">
+        <div id="vice-overlay-title" class="vice-overlay-title">MISSION PASSED!</div>
+        <div id="vice-overlay-sub" class="vice-overlay-sub">RESPECT + • +$5,000</div>
       </div>
 
       <!-- Upgraded Minecraft-Style 3D Railway Track Builder 2.0 Panel -->
@@ -524,7 +637,10 @@
         <div class="controls-grid">
           <div class="setting-row"><strong>W / A / S / D or Arrow Keys</strong><span>Walk, Drive Car/Tank, Pilot Heli, or Sail Speedboat</span></div>
           <div class="setting-row"><strong>Type CAR, BIKE, TANK, HELI, BOAT</strong><span>GTA Vice-Style Cheat Code: Instantly Summon &amp; Board Vehicle</span></div>
-          <div class="setting-row"><strong>F (while in Military Tank)</strong><span>Fire 105mm Tank Cannon (Sets building on fire; auto-restores in 30s)</span></div>
+          <div class="setting-row"><strong>1 – 6 Keys (or Click Weapon)</strong><span>Switch GTA Weapons: Brass Knuckles, Colt .45, Uzi, Shotgun, M4, RPG</span></div>
+          <div class="setting-row"><strong>F or Right-Click</strong><span>Fire Weapon (Shoot VCPD Cruisers / RPG Buildings) or Tank 105mm Cannon</span></div>
+          <div class="setting-row"><strong>G (near any street car)</strong><span>Carjack &amp; Steal Any Moving Traffic Car GTA-Style</span></div>
+          <div class="setting-row"><strong>GTA Vice Cheats (Type Live)</strong><span>ASPIRINE, PRECIOUSPROTECTION, NUTTERTOOLS, LEAVEMEALONE, PANZER, HELI, CASH</span></div>
           <div class="setting-row"><strong>Space / Shift (in Helicopter)</strong><span>Ascend / Descend Helicopter Altitude (Fly up to Mount Fuji!)</span></div>
           <div class="setting-row"><strong>B / T</strong><span>Open Minecraft-Style Railway Track Builder [B] &amp; Place 3D Rail [T]</span></div>
           <div class="setting-row"><strong>Hold Shift</strong><span>Run / Jog faster (when on foot)</span></div>
