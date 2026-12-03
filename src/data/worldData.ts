@@ -29,14 +29,15 @@ export const SAVE_STORAGE_KEY = 'natsukage_save_data_v2';
 export const SAVE_SCHEMA_VERSION = 2;
 
 /**
- * 10X EXPANDED 3-TOWN OPEN WORLD MAP (1,800m × 1,400m)
+ * EXPANDED 4-TOWN OPEN WORLD MAP
  * - Town 1 (Center): Natsukage Central Town (X: -260..+240, Z: -185..+185)
- * - Town 2 (East): Saitama-Shintoshin Vice Metropolis & Bay Marina (X: +240..+880, Z: -650..+650)
+ * - Town 2 (East): Saitama-Shintoshin Vice Metropolis & Bay Marina (X: +240..+900, Z: -650..+650)
  * - Town 3 (West): Fujiyoshida Lake Town & Mount Fuji Summit (X: -880..-260, Z: -680..+650)
+ * - Town 4 (Far East Island): Neon Coast Island & International Airport (X: +900..+1540, Z: -320..+320)
  */
 export const WORLD_BOUNDS = {
   minX: -1400,
-  maxX: 1400,
+  maxX: 1540,
   minZ: -1100,
   maxZ: 1100,
 };
@@ -122,6 +123,20 @@ export const ROAD_SEGMENTS: RoadSegmentDefinition[] = [
   { id: 'road_saitama_bay_ns', label: 'Vice Marina Ocean Drive', x: 750, z: 0, w: 10.5, d: 780 },
   { id: 'road_saitama_mid_ew', label: 'Saitama Blues Neon Strip', x: 560, z: -120, w: 480, d: 8.8 },
   { id: 'road_saitama_south_ew', label: 'Vice Marina Yacht & Heliport Way', x: 560, z: 120, w: 480, d: 8.8 },
+
+  // --- TOWN 4: NEON COAST ISLAND CAUSEWAY BRIDGES & 5x5 AVENUE GRID (FAR EAST) ---
+  { id: 'road_nc_bridge_north', label: 'Neon Coast Ocean Causeway (North)', x: 850, z: 0, w: 260, d: 11.2, isMain: true },
+  { id: 'road_nc_bridge_south', label: 'Neon Coast South Bay Bridge', x: 850, z: 148, w: 260, d: 10.4, isMain: true },
+  { id: 'road_nc_ew_1', label: 'Neon Coast North Beach Blvd', x: 1160, z: -200, w: 440, d: 9.8, isMain: true },
+  { id: 'road_nc_ew_2', label: 'Flamingo & Hospital Avenue', x: 1160, z: -100, w: 440, d: 9.8, isMain: true },
+  { id: 'road_nc_ew_3', label: 'Neon Coast Grand Strip', x: 1160, z: 0, w: 460, d: 11.2, isMain: true },
+  { id: 'road_nc_ew_4', label: 'Kingpin Estate & Bank Avenue', x: 1160, z: 100, w: 440, d: 9.8, isMain: true },
+  { id: 'road_nc_ew_5', label: 'Airport Perimeter Boulevard', x: 1160, z: 200, w: 440, d: 9.8, isMain: true },
+  { id: 'road_nc_ns_1', label: 'Ocean Beach Drive (West)', x: 960, z: 0, w: 10.4, d: 460, isMain: true },
+  { id: 'road_nc_ns_2', label: 'Flamingo Diner Avenue', x: 1060, z: 0, w: 9.8, d: 440, isMain: true },
+  { id: 'road_nc_ns_3', label: 'Neon Coast Central Spine', x: 1160, z: 0, w: 11.0, d: 460, isMain: true },
+  { id: 'road_nc_ns_4', label: 'Kingpin Estate Parkway', x: 1260, z: 0, w: 9.8, d: 440, isMain: true },
+  { id: 'road_nc_ns_5', label: 'East Atlantic Boardwalk Road', x: 1350, z: 0, w: 10.4, d: 460, isMain: true },
 
   // --- TOWN 3: FUJIYOSHIDA & MOUNT FUJI SCENIC ROADS (WEST) ---
   { id: 'road_fuji_approach_ns', label: 'Fuji Sengen Grand Boulevard', x: -460, z: 0, w: 10.0, d: 860, isMain: true },
@@ -298,6 +313,7 @@ export const STUNT_RAMPS: StuntRampDefinition[] = [
   { id: 'stunt_marina_pier', label: 'Vice Bay Marina Sea Jump', x: 662, z: 8.5, width: 5.4, length: 13.5, height: 4.2, yaw: Math.PI / 2, accentHex: 0x38bdf8 },
   { id: 'stunt_fuji_canal', label: 'Sakura Canal Bridge Jump', x: -218, z: 8.5, width: 5.2, length: 12.5, height: 3.6, yaw: -Math.PI / 2, accentHex: 0xff6b6b },
   { id: 'stunt_saitama_south', label: 'Omiya Drift Ramp', x: 492, z: 96, width: 5.2, length: 12.5, height: 3.6, yaw: 0, accentHex: 0xa855f7 },
+  { id: 'stunt_neon_airport', label: 'Neon Coast Airport Runway Jump', x: 1160, z: 245, width: 6.4, length: 15.0, height: 4.5, yaw: Math.PI / 2, accentHex: 0xff2e93 },
 ];
 
 export const OUTFITS: OutfitDefinition[] = [
@@ -707,9 +723,22 @@ export const DISTRICTS: Record<DistrictId, DistrictInfo> = {
     eraTag: 'Town 2 (Saitama Vice City) • Speedboat Harbor, Beach & Neon Palms',
     subtitle: 'Sun-drenched Vice bayfront boardwalk, twin-outboard speedboats, yacht piers, and oceanfront neon hotels.',
     townName: 'Town 2: Saitama Vice Metropolis',
-    bounds: { minX: 680, maxX: 1400, minZ: -1100, maxZ: 1100 },
+    bounds: { minX: 680, maxX: 900, minZ: -1100, maxZ: 1100 },
     accentColor: '#00f5d4',
     mapFillColor: '#16384c',
+  },
+
+  // --- TOWN 4: NEON COAST ISLAND & INTERNATIONAL AIRPORT (FAR EAST) ---
+  neon_coast_island: {
+    id: 'neon_coast_island',
+    nameEn: 'Neon Coast Island & Airport',
+    nameJp: 'ネオンコースト島・国際空港＆アートデコ街（第4都市）',
+    eraTag: 'Town 4 (Neon Coast 1986) • Pastel Art Deco Grid, Kingpin Estate & Runway',
+    subtitle: '1986 coastal island connected by twin pink-railed bay bridges: 5×5 palm grid, Flamingo Diner, NCPD, Hospital, Kingpin Estate & International Airport.',
+    townName: 'Town 4: Neon Coast Island',
+    bounds: { minX: 900, maxX: 1540, minZ: -1100, maxZ: 1100 },
+    accentColor: '#ff2e93',
+    mapFillColor: '#2c1836',
   },
 
   // --- TOWN 3: MOUNT FUJI & FUJIYOSHIDA LAKE TOWN (WEST) ---
@@ -2335,6 +2364,26 @@ export const LANDMARKS: LandmarkDefinition[] = [
     position: { x: -640, y: 0, z: -180 },
     radius: 45,
     description: 'Colossal snow-crowned Mount Fuji rising 220m above the western town of Fujiyoshida, framed by a 5-storey vermilion pagoda and crater lake.',
+  },
+  {
+    id: 'loc_neon_coast_plaza',
+    name: 'Neon Coast Island & Kingpin Estate (Town 4)',
+    nameJp: 'ネオンコースト島・キングピン邸宅＆アートデコ街（第4都市）',
+    district: 'neon_coast_island',
+    iconCategory: 'tower',
+    position: { x: 1160, y: 0, z: 0 },
+    radius: 36,
+    description: '1986 coastal island with a 5×5 palm-lined avenue grid, Flamingo Diner, First Coast Bank, Hospital, NCPD HQ, Spray & Pay Garage, Fountain Parks, and Kingpin Estate.',
+  },
+  {
+    id: 'loc_neon_coast_airport',
+    name: 'Neon Coast International Airport & Runway (Town 4)',
+    nameJp: 'ネオンコースト国際空港・滑走路＆管制塔（第4都市）',
+    district: 'neon_coast_island',
+    iconCategory: 'viewpoint',
+    position: { x: 1160, y: 0, z: 245 },
+    radius: 36,
+    description: '400m coastal airstrip with control tower, twin hangars, helipad, and a high-speed stunt jump ramp along the south shore of Neon Coast Island.',
   },
 ];
 

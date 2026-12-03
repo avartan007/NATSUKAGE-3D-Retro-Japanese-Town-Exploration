@@ -11,6 +11,7 @@ export type DistrictId =
   | 'hilltop_viewpoint'
   | 'saitama_metropolis'
   | 'vice_bay_marina'
+  | 'neon_coast_island'
   | 'mount_fuji_summit'
   | 'fuji_lake_town';
 

@@ -323,6 +323,8 @@ export class GameStateManager {
     // Town 3: West Mount Fuji & Fujiyoshida Lake Town
     if (x < -560) return 'mount_fuji_summit';
     if (x < -255) return 'fuji_lake_town';
+    // Town 4: Far East Neon Coast Island & Airport
+    if (x >= 900) return 'neon_coast_island';
     // Town 2: East Saitama-Shintoshin Vice Metropolis & Marina
     if (x >= 680) return 'vice_bay_marina';
     if (x >= 250) return 'saitama_metropolis';

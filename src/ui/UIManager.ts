@@ -316,6 +316,15 @@ export class UIManager {
       return true;
     }
 
+    if (code === 'neon' || code === 'coast' || code === 'island') {
+      this.teleportToSpot({ x: 1060, y: 0, z: 0 }, 'neon_coast_island');
+      this.showToast(
+        'CHEAT ACTIVATED [NEON]: Teleported to Town 4 — Neon Coast Island & Airport!',
+        'quest'
+      );
+      return true;
+    }
+
     return false;
   }
 
@@ -1079,6 +1088,9 @@ export class UIManager {
       });
     }
 
+    this.onClick('btn-map-goto-neoncoast', () =>
+      this.teleportToSpot({ x: 1060, y: 0, z: 0 }, 'neon_coast_island')
+    );
     this.onClick('btn-map-goto-fuji', () =>
       this.teleportToSpot({ x: -485, y: 0, z: -55 }, 'fuji_lake_town')
     );
@@ -1438,7 +1450,7 @@ export class UIManager {
       const cheatMatches = [
         'preciousprotection', 'youwonttakemealive', 'leavemealone', 'nuttertools',
         'thugstools', 'aspirine', 'hesoyam', 'helicopter', 'panzer', 'seaways',
-        'car', 'bike', 'tank', 'heli', 'boat', 'speed', 'fuji', 'cash', 'nocops', 'weapons'
+        'car', 'bike', 'tank', 'heli', 'boat', 'speed', 'fuji', 'neon', 'coast', 'cash', 'nocops', 'weapons'
       ];
       for (const word of cheatMatches) {
         if (this.cheatKeyBuffer.endsWith(word)) {
@@ -2970,11 +2982,17 @@ export class UIManager {
       }
     });
 
-    // Draw Harukawa River, Vice Bay Ocean, and Fuji Crater Lake on Map
+    // Draw Harukawa River, Vice Bay Ocean, Neon Coast Island, Airport Runway & Fuji Crater Lake on Map
     ctx.fillStyle = '#246b82';
     ctx.fillRect(mapX(64), mapZ(-150), mapX(90) - mapX(64), mapZ(150) - mapZ(-150));
     ctx.fillStyle = '#0ea5e9';
-    ctx.fillRect(mapX(675), mapZ(-310), mapX(895) - mapX(675), mapZ(310) - mapZ(-310));
+    ctx.fillRect(mapX(675), mapZ(-340), mapX(1520) - mapX(675), mapZ(340) - mapZ(-340));
+    ctx.fillStyle = '#d4b483';
+    ctx.fillRect(mapX(910), mapZ(-290), mapX(1410) - mapX(910), mapZ(305) - mapZ(-290));
+    ctx.fillStyle = '#2c4738';
+    ctx.fillRect(mapX(932), mapZ(-260), mapX(1388) - mapX(932), mapZ(280) - mapZ(-260));
+    ctx.fillStyle = '#1e2430';
+    ctx.fillRect(mapX(970), mapZ(231), mapX(1360) - mapX(970), mapZ(259) - mapZ(231));
     ctx.fillStyle = '#1d7091';
     ctx.fillRect(mapX(-642), mapZ(-142), mapX(-478) - mapX(-642), mapZ(-28) - mapZ(-142));
 
@@ -3133,9 +3151,11 @@ export class UIManager {
       ctx.font = 'bold 9.5px monospace';
       ctx.fillText('🗻 TOWN 3: MOUNT FUJI (富士山 220m)', mapX(-780), mapZ(-235));
       ctx.fillText('⛩ FUJIYOSHIDA & LAKE (富士吉田・河口湖)', mapX(-570), mapZ(25));
-      ctx.fillText('🏮 TOWN 1: NATSUKAGE CENTRAL (夏影町・全10地区)', mapX(-140), mapZ(-125));
-      ctx.fillText('🌆 TOWN 2: SAITAMA VICE METROPOLIS (さいたま新都心)', mapX(310), mapZ(-135));
-      ctx.fillText('🚤 VICE BAY MARINA & HELIPORT (ヴァイス湾)', mapX(620), mapZ(95));
+      ctx.fillText('🏮 TOWN 1: NATSUKAGE CENTRAL (夏影町)', mapX(-140), mapZ(-125));
+      ctx.fillText('🌆 TOWN 2: SAITAMA VICE (さいたま新都心)', mapX(310), mapZ(-135));
+      ctx.fillText('🚤 VICE BAY', mapX(680), mapZ(95));
+      ctx.fillText('🏝️ TOWN 4: NEON COAST ISLAND', mapX(960), mapZ(-230));
+      ctx.fillText('✈️ AIRPORT RUNWAY', mapX(1040), mapZ(278));
     }
 
     COLLECTIBLES.forEach((item) => {

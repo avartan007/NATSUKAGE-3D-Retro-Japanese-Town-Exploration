@@ -3,6 +3,9 @@ import { StreetlightNode } from '../world/WorldBuilder';
 
 interface AtmospherePreset {
   skyHex: number;
+  skyTopHex: number;
+  skyMidHex: number;
+  skyBottomHex: number;
   fogHex: number;
   fogDensity: number;
   hemiSkyHex: number;
@@ -11,6 +14,10 @@ interface AtmospherePreset {
   dirHex: number;
   dirIntensity: number;
   sunPos: [number, number, number];
+  sunColorA: number;
+  sunColorB: number;
+  sunStripes: number;
+  starOpacity: number;
   celestialHex: number;
   hillHex: number;
   windowGlowIntensity: number;
@@ -22,71 +29,99 @@ interface AtmospherePreset {
 const TIME_PRESETS: Record<TimeOfDay, AtmospherePreset> = {
   afternoon: {
     skyHex: 0x64b2eb,
+    skyTopHex: 0x1d68c4,
+    skyMidHex: 0x62b6ee,
+    skyBottomHex: 0xdff5ff,
     fogHex: 0xa8d1f0,
-    fogDensity: 0.0014,
+    fogDensity: 0.0011,
     hemiSkyHex: 0xe6f5ff,
     hemiGroundHex: 0x63584a,
-    hemiIntensity: 0.92,
+    hemiIntensity: 0.94,
     dirHex: 0xfff7df,
-    dirIntensity: 1.15,
+    dirIntensity: 1.18,
     sunPos: [38, 62, 26],
+    sunColorA: 0xffe484,
+    sunColorB: 0xfffce0,
+    sunStripes: 0.0,
+    starOpacity: 0.0,
     celestialHex: 0xfff8d6,
     hillHex: 0x3b5c66,
     windowGlowIntensity: 0.15,
     streetlightsOn: false,
     lightPoolOpacity: 0.0,
-    neonIntensity: 0.22,
+    neonIntensity: 0.28,
   },
   sunset: {
-    skyHex: 0xc84b7a,
-    fogHex: 0xb64576,
-    fogDensity: 0.0015,
+    skyHex: 0xb02f86,
+    skyTopHex: 0x1b0c47,
+    skyMidHex: 0xb02f86,
+    skyBottomHex: 0xff9a5c,
+    fogHex: 0xc95e92,
+    fogDensity: 0.00125,
     hemiSkyHex: 0xff9ec4,
     hemiGroundHex: 0x301d3b,
-    hemiIntensity: 0.82,
+    hemiIntensity: 0.85,
     dirHex: 0xff8a4c,
-    dirIntensity: 1.08,
+    dirIntensity: 1.12,
     sunPos: [-65, 22, 16],
+    sunColorA: 0xff3d8b,
+    sunColorB: 0xffd34d,
+    sunStripes: 1.0,
+    starOpacity: 0.22,
     celestialHex: 0xff5e7e,
     hillHex: 0x3b264d,
     windowGlowIntensity: 0.95,
     streetlightsOn: true,
     lightPoolOpacity: 0.18,
-    neonIntensity: 1.25,
+    neonIntensity: 1.28,
   },
   evening: {
     skyHex: 0x223257,
-    fogHex: 0x222d4c,
-    fogDensity: 0.0021,
+    skyTopHex: 0x0b102c,
+    skyMidHex: 0x3a1f63,
+    skyBottomHex: 0xb83c7a,
+    fogHex: 0x2a244c,
+    fogDensity: 0.0017,
     hemiSkyHex: 0x5672ab,
     hemiGroundHex: 0x1c2230,
-    hemiIntensity: 0.58,
+    hemiIntensity: 0.62,
     dirHex: 0x8da9d8,
-    dirIntensity: 0.54,
+    dirIntensity: 0.56,
     sunPos: [-36, 34, -22],
+    sunColorA: 0xff2a85,
+    sunColorB: 0xff9a5c,
+    sunStripes: 1.0,
+    starOpacity: 0.62,
     celestialHex: 0xdbeafe,
     hillHex: 0x1d293d,
-    windowGlowIntensity: 1.08,
+    windowGlowIntensity: 1.12,
     streetlightsOn: true,
     lightPoolOpacity: 0.22,
-    neonIntensity: 1.2,
+    neonIntensity: 1.28,
   },
   night: {
     skyHex: 0x0b1122,
+    skyTopHex: 0x040714,
+    skyMidHex: 0x10193a,
+    skyBottomHex: 0x2c1b4d,
     fogHex: 0x0d1529,
-    fogDensity: 0.0024,
+    fogDensity: 0.0019,
     hemiSkyHex: 0x2e426e,
     hemiGroundHex: 0x101420,
-    hemiIntensity: 0.44,
+    hemiIntensity: 0.46,
     dirHex: 0x6280bd,
-    dirIntensity: 0.38,
+    dirIntensity: 0.4,
     sunPos: [22, 46, -32],
+    sunColorA: 0x94a3b8,
+    sunColorB: 0xe2ecff,
+    sunStripes: 0.0,
+    starOpacity: 1.0,
     celestialHex: 0xe2ecff,
     hillHex: 0x111829,
-    windowGlowIntensity: 1.38,
+    windowGlowIntensity: 1.4,
     streetlightsOn: true,
     lightPoolOpacity: 0.32,
-    neonIntensity: 1.5,
+    neonIntensity: 1.55,
   },
 };
 
@@ -98,6 +133,22 @@ export class AtmosphereSystem {
   private dirLight: THREE.DirectionalLight;
   private rimLight: THREE.DirectionalLight;
 
+  // 1986 Synthwave 3-Stop GLSL Sky Dome, Striped Horizon Sun & Starfield
+  private skyDomeMesh: THREE.Mesh;
+  private skyUniforms: {
+    uTop: { value: THREE.Color };
+    uMid: { value: THREE.Color };
+    uBottom: { value: THREE.Color };
+  };
+  private retroSunMesh: THREE.Mesh;
+  private retroSunUniforms: {
+    uA: { value: THREE.Color };
+    uB: { value: THREE.Color };
+    uStripes: { value: number };
+  };
+  private starField: THREE.Points;
+  private starMat: THREE.PointsMaterial;
+
   private currentSkyColor: THREE.Color;
   private currentFogColor: THREE.Color;
   private scratchSkyColor: THREE.Color;
@@ -105,6 +156,11 @@ export class AtmosphereSystem {
   private scratchHemiSky: THREE.Color;
   private scratchHemiGround: THREE.Color;
   private scratchDirColor: THREE.Color;
+  private scratchSkyTop: THREE.Color;
+  private scratchSkyMid: THREE.Color;
+  private scratchSkyBottom: THREE.Color;
+  private scratchSunA: THREE.Color;
+  private scratchSunB: THREE.Color;
   private targetPreset: AtmospherePreset = TIME_PRESETS.sunset;
   public currentTimeOfDay: TimeOfDay = 'sunset';
   public currentSeason: SeasonId = 'summer';
@@ -136,12 +192,121 @@ export class AtmosphereSystem {
     this.scratchHemiSky = new THREE.Color();
     this.scratchHemiGround = new THREE.Color();
     this.scratchDirColor = new THREE.Color();
+    this.scratchSkyTop = new THREE.Color();
+    this.scratchSkyMid = new THREE.Color();
+    this.scratchSkyBottom = new THREE.Color();
+    this.scratchSunA = new THREE.Color();
+    this.scratchSunB = new THREE.Color();
 
     this.scene.background = this.currentSkyColor;
     this.scene.fog = new THREE.FogExp2(
       TIME_PRESETS.sunset.fogHex,
       TIME_PRESETS.sunset.fogDensity
     );
+
+    // 1. 3-Stop GLSL Gradient Sky Dome
+    this.skyUniforms = {
+      uTop: { value: new THREE.Color(TIME_PRESETS.sunset.skyTopHex) },
+      uMid: { value: new THREE.Color(TIME_PRESETS.sunset.skyMidHex) },
+      uBottom: { value: new THREE.Color(TIME_PRESETS.sunset.skyBottomHex) },
+    };
+    const skyMat = new THREE.ShaderMaterial({
+      uniforms: this.skyUniforms,
+      vertexShader: `
+        varying vec3 vDir;
+        void main() {
+          vDir = normalize(position);
+          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+        }
+      `,
+      fragmentShader: `
+        uniform vec3 uTop;
+        uniform vec3 uMid;
+        uniform vec3 uBottom;
+        varying vec3 vDir;
+        void main() {
+          float h = clamp(vDir.y, 0.0, 1.0);
+          vec3 c = mix(uBottom, uMid, smoothstep(-0.02, 0.24, h));
+          c = mix(c, uTop, smoothstep(0.18, 0.85, h));
+          gl_FragColor = vec4(c, 1.0);
+        }
+      `,
+      side: THREE.BackSide,
+      depthWrite: false,
+      fog: false,
+    });
+    this.skyDomeMesh = new THREE.Mesh(new THREE.SphereGeometry(2400, 28, 16), skyMat);
+    this.skyDomeMesh.renderOrder = -12;
+    this.skyDomeMesh.frustumCulled = false;
+    this.scene.add(this.skyDomeMesh);
+
+    // 2. 700-Star Night Sky Field
+    const starCount = 700;
+    const starPositions = new Float32Array(starCount * 3);
+    for (let i = 0; i < starCount; i++) {
+      const theta = Math.random() * Math.PI * 2;
+      const phi = Math.acos(0.12 + Math.random() * 0.88);
+      const rad = 2250;
+      starPositions[i * 3] = rad * Math.sin(phi) * Math.cos(theta);
+      starPositions[i * 3 + 1] = rad * Math.cos(phi);
+      starPositions[i * 3 + 2] = rad * Math.sin(phi) * Math.sin(theta);
+    }
+    const starGeo = new THREE.BufferGeometry();
+    starGeo.setAttribute('position', new THREE.Float32BufferAttribute(starPositions, 3));
+    this.starMat = new THREE.PointsMaterial({
+      color: 0xffffff,
+      size: 2.2,
+      sizeAttenuation: false,
+      transparent: true,
+      opacity: TIME_PRESETS.sunset.starOpacity,
+      depthWrite: false,
+      fog: false,
+    });
+    this.starField = new THREE.Points(starGeo, this.starMat);
+    this.starField.renderOrder = -11;
+    this.starField.frustumCulled = false;
+    this.scene.add(this.starField);
+
+    // 3. Signature 1986 Horizontally-Striped Synthwave Horizon Sun
+    this.retroSunUniforms = {
+      uA: { value: new THREE.Color(TIME_PRESETS.sunset.sunColorA) },
+      uB: { value: new THREE.Color(TIME_PRESETS.sunset.sunColorB) },
+      uStripes: { value: TIME_PRESETS.sunset.sunStripes },
+    };
+    const sunMat = new THREE.ShaderMaterial({
+      uniforms: this.retroSunUniforms,
+      vertexShader: `
+        varying vec2 vUv;
+        void main() {
+          vUv = uv;
+          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+        }
+      `,
+      fragmentShader: `
+        uniform vec3 uA;
+        uniform vec3 uB;
+        uniform float uStripes;
+        varying vec2 vUv;
+        void main() {
+          float y = vUv.y;
+          vec3 col = mix(uA, uB, smoothstep(0.05, 0.95, y));
+          if (uStripes > 0.5 && y < 0.58) {
+            float band = 0.5 + 0.5 * sin(y * 95.0);
+            float thr = smoothstep(0.58, 0.0, y) * 0.85;
+            if (band < thr) discard;
+          }
+          gl_FragColor = vec4(col, 1.0);
+        }
+      `,
+      transparent: true,
+      depthWrite: false,
+      fog: false,
+    });
+    this.retroSunMesh = new THREE.Mesh(new THREE.CircleGeometry(240, 48), sunMat);
+    this.retroSunMesh.position.set(0, 290, -1850);
+    this.retroSunMesh.renderOrder = -10;
+    this.retroSunMesh.frustumCulled = false;
+    this.scene.add(this.retroSunMesh);
 
     this.hemiLight = new THREE.HemisphereLight(
       TIME_PRESETS.sunset.hemiSkyHex,
@@ -158,6 +323,7 @@ export class AtmosphereSystem {
     this.dirLight.position.set(...TIME_PRESETS.sunset.sunPos);
     this.dirLight.castShadow = true;
     this.scene.add(this.dirLight);
+    this.scene.add(this.dirLight.target);
 
     // SkyGFX Xbox-style Rim Light (electric cyan-magenta edge highlight on 3D characters & cars)
     this.rimLight = new THREE.DirectionalLight(0x38bdf8, 0.58);
@@ -266,6 +432,13 @@ export class AtmosphereSystem {
       this.currentSkyColor.setHex(this.targetPreset.skyHex);
       this.currentFogColor.setHex(this.targetPreset.fogHex);
       this.scene.background = this.currentSkyColor;
+      this.skyUniforms.uTop.value.setHex(this.targetPreset.skyTopHex);
+      this.skyUniforms.uMid.value.setHex(this.targetPreset.skyMidHex);
+      this.skyUniforms.uBottom.value.setHex(this.targetPreset.skyBottomHex);
+      this.retroSunUniforms.uA.value.setHex(this.targetPreset.sunColorA);
+      this.retroSunUniforms.uB.value.setHex(this.targetPreset.sunColorB);
+      this.retroSunUniforms.uStripes.value = this.targetPreset.sunStripes;
+      this.starMat.opacity = this.targetPreset.starOpacity;
       if (this.scene.fog) {
         (this.scene.fog as THREE.FogExp2).color.copy(this.currentFogColor);
         (this.scene.fog as THREE.FogExp2).density = this.targetPreset.fogDensity;
@@ -309,15 +482,8 @@ export class AtmosphereSystem {
       });
     }
 
-    if (celestialDiscMesh && celestialDiscMesh.material) {
-      (celestialDiscMesh.material as THREE.MeshBasicMaterial).color.setHex(
-        this.targetPreset.celestialHex
-      );
-      celestialDiscMesh.position.set(
-        this.targetPreset.sunPos[0] * 1.15,
-        Math.max(18, this.targetPreset.sunPos[1]),
-        -42
-      );
+    if (celestialDiscMesh) {
+      celestialDiscMesh.visible = false;
     }
   }
 
@@ -370,6 +536,43 @@ export class AtmosphereSystem {
     this.currentSkyColor.lerp(this.scratchSkyColor, lerpFactor);
     this.currentFogColor.lerp(this.scratchFogColor, lerpFactor);
     this.scene.background = this.currentSkyColor;
+
+    // Smoothly lerp 3-stop GLSL sky dome, striped synthwave sun & starfield
+    this.scratchSkyTop.setHex(this.targetPreset.skyTopHex);
+    this.scratchSkyMid.setHex(this.targetPreset.skyMidHex);
+    this.scratchSkyBottom.setHex(this.targetPreset.skyBottomHex);
+    this.skyUniforms.uTop.value.lerp(this.scratchSkyTop, lerpFactor);
+    this.skyUniforms.uMid.value.lerp(this.scratchSkyMid, lerpFactor);
+    this.skyUniforms.uBottom.value.lerp(this.scratchSkyBottom, lerpFactor);
+
+    this.scratchSunA.setHex(this.targetPreset.sunColorA);
+    this.scratchSunB.setHex(this.targetPreset.sunColorB);
+    this.retroSunUniforms.uA.value.lerp(this.scratchSunA, lerpFactor);
+    this.retroSunUniforms.uB.value.lerp(this.scratchSunB, lerpFactor);
+    this.retroSunUniforms.uStripes.value +=
+      (this.targetPreset.sunStripes - this.retroSunUniforms.uStripes.value) * lerpFactor;
+    this.starMat.opacity += (this.targetPreset.starOpacity - this.starMat.opacity) * lerpFactor;
+
+    // Keep sky dome, starfield, striped horizon sun & directional light centered around the player across all 4 towns
+    this.skyDomeMesh.position.set(playerX, 0, playerZ);
+    this.starField.position.set(playerX, 0, playerZ);
+    const sunElev =
+      this.currentTimeOfDay === 'afternoon'
+        ? 720
+        : this.currentTimeOfDay === 'sunset'
+          ? 275
+          : this.currentTimeOfDay === 'evening'
+            ? 195
+            : 540;
+    this.retroSunMesh.position.set(playerX - 360, sunElev, playerZ - 1780);
+    this.retroSunMesh.lookAt(playerX, 20, playerZ);
+    this.dirLight.position.set(
+      playerX + this.targetPreset.sunPos[0],
+      this.targetPreset.sunPos[1],
+      playerZ + this.targetPreset.sunPos[2]
+    );
+    this.dirLight.target.position.set(playerX, 0, playerZ);
+    this.dirLight.target.updateMatrixWorld();
 
     if (this.scene.fog) {
       (this.scene.fog as THREE.FogExp2).color.copy(this.currentFogColor);

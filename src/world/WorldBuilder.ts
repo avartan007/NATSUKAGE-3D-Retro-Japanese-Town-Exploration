@@ -250,6 +250,8 @@ export class WorldBuilder {
     this.buildMountFujiAndLakeTown();
     // Pastel Miami Vice Art Deco Coastal Villas & Boutique Hotels
     this.buildViceArtDecoVillas();
+    // New Town 4 (Far East): Neon Coast Island & International Airport
+    this.buildNeonCoastIsland();
     if (!this.interiorPointLight) {
       this.interiorPointLight = new THREE.PointLight(0xffdfba, 0, 28, 1.5);
       this.scene.add(this.interiorPointLight);
@@ -3365,6 +3367,296 @@ export class WorldBuilder {
       this.addCollider(v.id, v.label, v.x, v.z, v.w + 0.6, v.d + 0.6);
       this.registerDestructibleBuilding(v.id, v.label, v.x, v.z, v.w, v.h, v.d, grp, body);
     });
+  }
+
+  // ============================================================================
+  // TOWN 4 (FAR EAST): NEON COAST ISLAND, KINGPIN ESTATE & INTL AIRPORT
+  // ============================================================================
+  private buildNeonCoastIsland(): void {
+    // Extend turquoise Vice Bay ocean around the island
+    const islandOcean = new THREE.Mesh(
+      new THREE.PlaneGeometry(760, 960),
+      new THREE.MeshStandardMaterial({
+        color: 0x0ea5e9,
+        emissive: new THREE.Color(0x0369a1),
+        emissiveIntensity: 0.36,
+        roughness: 0.14,
+        metalness: 0.72,
+      })
+    );
+    islandOcean.rotation.x = -Math.PI / 2;
+    islandOcean.position.set(1210, -0.11, 0);
+    this.scene.add(islandOcean);
+
+    // Golden Coastal Beach Perimeter + Lush Tropical Island Deck (X: 920..1400, Z: -280..+290)
+    const islandSand = new THREE.Mesh(
+      new THREE.BoxGeometry(510, 0.22, 600),
+      new THREE.MeshStandardMaterial({ color: 0xe9cf9b, roughness: 0.88 })
+    );
+    islandSand.position.set(1160, -0.09, 10);
+    islandSand.receiveShadow = true;
+    this.scene.add(islandSand);
+
+    const islandTurf = new THREE.Mesh(
+      new THREE.PlaneGeometry(456, 540),
+      this.registerSeasonalGround(
+        new THREE.MeshStandardMaterial({ color: 0x2f6b4b, roughness: 0.88 }),
+        0x2f6b4b,
+        0x3e7d5a,
+        0xdbe7f2
+      )
+    );
+    islandTurf.rotation.x = -Math.PI / 2;
+    islandTurf.position.set(1160, -0.02, 10);
+    islandTurf.receiveShadow = true;
+    this.scene.add(islandTurf);
+
+    // Twin Pink-Railed Ocean Causeway Bridges linking Vice Bay Marina (X: 730) to Neon Coast Island (X: 940)
+    const bridgeDeckMat = new THREE.MeshStandardMaterial({ color: 0x3b4252, roughness: 0.72 });
+    const pinkRailMat = new THREE.MeshStandardMaterial({
+      color: 0xff2e93,
+      emissive: new THREE.Color(0xff2e93),
+      emissiveIntensity: 0.95,
+      roughness: 0.25,
+    });
+    const cyanRailMat = new THREE.MeshStandardMaterial({
+      color: 0x00f5d4,
+      emissive: new THREE.Color(0x00f5d4),
+      emissiveIntensity: 0.85,
+      roughness: 0.25,
+    });
+    const pierMat = new THREE.MeshStandardMaterial({ color: 0x64748b, roughness: 0.8 });
+    for (const bz of [0, 148]) {
+      const deck = new THREE.Mesh(new THREE.BoxGeometry(225, 0.42, 12.6), bridgeDeckMat);
+      deck.position.set(842, -0.14, bz);
+      this.scene.add(deck);
+      for (const side of [-1, 1]) {
+        const rail = new THREE.Mesh(new THREE.BoxGeometry(225, 0.9, 0.26), pinkRailMat);
+        rail.position.set(842, 0.52, bz + side * 6.0);
+        const trim = new THREE.Mesh(new THREE.BoxGeometry(225, 0.16, 0.18), cyanRailMat);
+        trim.position.set(842, 0.98, bz + side * 6.0);
+        this.scene.add(rail, trim);
+      }
+      for (let px = 755; px <= 925; px += 34) {
+        const pier = new THREE.Mesh(new THREE.CylinderGeometry(0.95, 1.1, 4.0, 10), pierMat);
+        pier.position.set(px, -2.0, bz);
+        this.scene.add(pier);
+      }
+    }
+    this.neonSigns.push({ mat: pinkRailMat, baseColor: 0xff2e93 });
+    this.neonSigns.push({ mat: cyanRailMat, baseColor: 0x00f5d4 });
+
+    // Iconic Neon Coast Landmarks (from Neon Coast island blueprint)
+    const ncLandmarks = [
+      { id: 'bld_nc_hospital', label: 'Neon Coast Hospital', x: 1010, z: -150, w: 30, h: 20, d: 24, wall: '#eef4f8', jp: 'ネオンコースト病院', en: 'NEON COAST HOSPITAL • ER 24H', neon: 0xef4444, bg: '#2b0d14' },
+      { id: 'bld_nc_ncpd', label: 'NCPD Police Headquarters', x: 1110, z: -150, w: 28, h: 18, d: 22, wall: '#1e2f4d', jp: 'NCPD 警察本部', en: 'NCPD POLICE DEPT • ISLAND HQ', neon: 0x38bdf8, bg: '#0c1f38' },
+      { id: 'bld_nc_flamingo', label: 'Flamingo Diner 1986', x: 1010, z: -50, w: 24, h: 10, d: 18, wall: '#ff7eb6', jp: 'フラミンゴ・ダイナー', en: 'FLAMINGO DINER • MILKSHAKES & GRILL', neon: 0x00f5d4, bg: '#2c0f2e' },
+      { id: 'bld_nc_bank', label: 'First Coast Bank', x: 1110, z: 50, w: 32, h: 24, d: 24, wall: '#efe6d5', jp: 'ファーストコースト銀行', en: 'FIRST COAST BANK • EST 1982', neon: 0xfacc15, bg: '#292008' },
+      { id: 'bld_nc_spray', label: 'Spray & Pay Garage', x: 1010, z: 50, w: 22, h: 9, d: 18, wall: '#72efdd', jp: 'スプレー＆ペイ', en: 'SPRAY & PAY GARAGE • RESPRAYS', neon: 0xfacc15, bg: '#0d2924' },
+      { id: 'bld_nc_salvage', label: 'Coast Auto Salvage', x: 1010, z: 150, w: 24, h: 10, d: 18, wall: '#475569', jp: 'オートサルベージ', en: 'AUTO SALVAGE & CUSTOMS', neon: 0xfb923c, bg: '#291a0c' },
+      { id: 'bld_nc_jinx', label: 'Jinx Turbo Garage', x: 1110, z: 150, w: 24, h: 11, d: 18, wall: '#2e1a3d', jp: 'ジンクス・ガレージ', en: 'JINX GARAGE • NITRO & TUNING', neon: 0xff2e93, bg: '#2b0d29' },
+      { id: 'bld_nc_hotel_ocean', label: 'Oceanview Pastel Hotel', x: 1210, z: -150, w: 26, h: 36, d: 20, wall: '#ffd6e0', jp: 'オーシャンビューホテル', en: 'OCEANVIEW PASTEL HOTEL', neon: 0xff2e93, bg: '#2d102b' },
+      { id: 'bld_nc_hotel_coral', label: 'Coral Sands Art Deco Tower', x: 1305, z: -150, w: 24, h: 42, d: 20, wall: '#a7f3d0', jp: 'コーラルサンズ棟', en: 'CORAL SANDS RESORT', neon: 0x00f5d4, bg: '#0b2926' },
+      { id: 'bld_nc_club_malibu', label: 'Sunset Palm Nightclub', x: 1210, z: -50, w: 28, h: 16, d: 22, wall: '#231942', jp: 'サンセットパームクラブ', en: 'SUNSET PALM NIGHTCLUB • 80s', neon: 0xe879f9, bg: '#280e36' },
+      { id: 'bld_nc_condo_east', label: 'Atlantic Breeze Condos', x: 1305, z: -50, w: 24, h: 34, d: 20, wall: '#fef3c7', jp: 'アトランティック棟', en: 'ATLANTIC BREEZE CONDOS', neon: 0x38bdf8, bg: '#0f2236' },
+      { id: 'bld_nc_plaza_south', label: 'Neon Coast Trade Center', x: 1210, z: 150, w: 26, h: 38, d: 20, wall: '#1e293b', jp: 'ネオン貿易タワー', en: 'NEON COAST TRADE CENTER', neon: 0x38bdf8, bg: '#0d1e33' },
+    ];
+    ncLandmarks.forEach((b, idx) => {
+      this.createNeonBuilding(
+        b.id,
+        b.label,
+        b.x,
+        b.z,
+        b.w,
+        b.h,
+        b.d,
+        b.wall,
+        b.jp,
+        b.en,
+        b.neon,
+        b.bg,
+        idx % 4,
+        b.z < 0,
+        b.h >= 24
+      );
+    });
+
+    // Kingpin Estate (X: 1305, Z: 50) — White Perimeter Walls, Golden Gate, Stepped Mansion & Turquoise Pool
+    const estateGroup = new THREE.Group();
+    estateGroup.position.set(1305, 0, 50);
+    const wallWhiteMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.45 });
+    const goldMat = new THREE.MeshStandardMaterial({ color: 0xfacc15, metalness: 0.72, roughness: 0.25 });
+    const mansionBody = new THREE.Mesh(new THREE.BoxGeometry(26, 13, 18), wallWhiteMat);
+    mansionBody.position.set(2, 6.5, -4);
+    mansionBody.castShadow = true;
+    const mansionCrown = new THREE.Mesh(new THREE.BoxGeometry(16, 5, 12), wallWhiteMat);
+    mansionCrown.position.set(2, 15.5, -4);
+    const mansionNeon = new THREE.Mesh(new THREE.BoxGeometry(26.4, 0.35, 18.4), pinkRailMat);
+    mansionNeon.position.set(2, 13.0, -4);
+    const poolWater = new THREE.Mesh(
+      new THREE.PlaneGeometry(16, 9),
+      new THREE.MeshStandardMaterial({
+        color: 0x06b6d4,
+        emissive: new THREE.Color(0x00f5d4),
+        emissiveIntensity: 0.55,
+        roughness: 0.1,
+      })
+    );
+    poolWater.rotation.x = -Math.PI / 2;
+    poolWater.position.set(0, 0.08, 12);
+    const wallBack = new THREE.Mesh(new THREE.BoxGeometry(44, 3.2, 0.9), wallWhiteMat);
+    wallBack.position.set(0, 1.6, -21);
+    const wallEast = new THREE.Mesh(new THREE.BoxGeometry(0.9, 3.2, 42), wallWhiteMat);
+    wallEast.position.set(22, 1.6, 0);
+    const gateL = new THREE.Mesh(new THREE.BoxGeometry(1.4, 4.6, 1.4), goldMat);
+    gateL.position.set(-22, 2.3, -6);
+    const gateR = gateL.clone();
+    gateR.position.set(-22, 2.3, 6);
+    const gateArch = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.8, 13.4), goldMat);
+    gateArch.position.set(-22, 4.8, 0);
+    estateGroup.add(mansionBody, mansionCrown, mansionNeon, poolWater, wallBack, wallEast, gateL, gateR, gateArch);
+    this.scene.add(estateGroup);
+    this.addCollider('bld_kingpin_estate', 'Kingpin Estate Mansion', 1307, 46, 26.5, 18.5);
+    this.registerDestructibleBuilding('bld_kingpin_estate', 'Kingpin Estate Mansion', 1307, 46, 26, 18, 18, estateGroup, mansionBody);
+
+    // 2 Circular Fountain Parks on Neon Coast Island (X: 1110, Z: -50 and X: 1210, Z: 50)
+    for (const [fx, fz] of [[1110, -50], [1210, 50]]) {
+      const park = new THREE.Group();
+      park.position.set(fx, 0, fz);
+      const plaza = new THREE.Mesh(
+        new THREE.CylinderGeometry(16, 16.5, 0.18, 24),
+        new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.78 })
+      );
+      plaza.position.y = 0.06;
+      const basin = new THREE.Mesh(new THREE.CylinderGeometry(5.6, 6.0, 0.9, 20), wallWhiteMat);
+      basin.position.y = 0.45;
+      const water = new THREE.Mesh(
+        new THREE.CylinderGeometry(5.0, 5.0, 0.95, 20),
+        new THREE.MeshBasicMaterial({ color: 0x00f5d4 })
+      );
+      water.position.y = 0.48;
+      const jet = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.5, 1.1, 3.8, 10),
+        new THREE.MeshBasicMaterial({ color: 0xbae6fd, transparent: true, opacity: 0.78 })
+      );
+      jet.position.y = 2.4;
+      park.add(plaza, basin, water, jet);
+      this.scene.add(park);
+      this.addCollider(`col_nc_fountain_${fx}_${fz}`, 'Neon Coast Fountain', fx, fz, 11.5, 11.5);
+    }
+
+    // Neon Coast International Airport (South Runway Z = 245, X = 970..1360) + Control Tower + 2 Hangars
+    const runwayMat = new THREE.MeshStandardMaterial({
+      color: 0x1e2430,
+      roughness: 0.78,
+      polygonOffset: true,
+      polygonOffsetFactor: -1,
+      polygonOffsetUnits: -1,
+    });
+    const runway = new THREE.Mesh(new THREE.PlaneGeometry(390, 28), runwayMat);
+    runway.rotation.x = -Math.PI / 2;
+    runway.position.set(1165, 0.04, 245);
+    runway.receiveShadow = true;
+    this.scene.add(runway);
+
+    const stripeMat = new THREE.MeshBasicMaterial({ color: 0xf8fafc });
+    for (let rx = 985; rx <= 1345; rx += 22) {
+      const dash = new THREE.Mesh(new THREE.PlaneGeometry(11, 1.1), stripeMat);
+      dash.rotation.x = -Math.PI / 2;
+      dash.position.set(rx, 0.055, 245);
+      this.scene.add(dash);
+    }
+    const towerGrp = new THREE.Group();
+    towerGrp.position.set(1305, 0, 155);
+    const towerShaft = new THREE.Mesh(new THREE.CylinderGeometry(3.2, 4.4, 26, 10), wallWhiteMat);
+    towerShaft.position.y = 13;
+    const towerCab = new THREE.Mesh(
+      new THREE.CylinderGeometry(5.6, 4.2, 4.2, 10),
+      new THREE.MeshStandardMaterial({ color: 0x0ea5e9, emissive: new THREE.Color(0x00f5d4), emissiveIntensity: 0.65 })
+    );
+    towerCab.position.y = 27.5;
+    towerGrp.add(towerShaft, towerCab);
+    this.scene.add(towerGrp);
+    this.addCollider('bld_nc_atc', 'Airport Control Tower', 1305, 155, 9, 9);
+
+    const hangarMat = new THREE.MeshStandardMaterial({ color: 0x94a3b8, metalness: 0.45, roughness: 0.5 });
+    for (const hx of [1040, 1100]) {
+      const hangar = new THREE.Mesh(new THREE.CylinderGeometry(11, 11, 24, 14, 1, false, 0, Math.PI), hangarMat);
+      hangar.rotation.z = Math.PI / 2;
+      hangar.rotation.y = Math.PI / 2;
+      hangar.position.set(hx, 0, 218);
+      this.scene.add(hangar);
+      this.addCollider(`bld_nc_hangar_${hx}`, 'Airport Hangar', hx, 218, 22, 22);
+    }
+
+    // Lightweight InstancedMesh Tropical Palms (~64 trees = 2 draw calls) & Coastal Streetlamps (~48 lamps = 2 draw calls)
+    const palmPoints: Array<[number, number]> = [];
+    const lampPoints: Array<[number, number]> = [];
+    const aveXs = [960, 1060, 1160, 1260, 1350];
+    const aveZs = [-200, -100, 0, 100, 200];
+    for (const ax of aveXs) {
+      for (let z = -180; z <= 180; z += 45) {
+        if (Math.abs(z % 100) < 12) continue;
+        palmPoints.push([ax + 7.5, z]);
+        lampPoints.push([ax - 7.0, z + 14]);
+      }
+    }
+    for (const az of aveZs) {
+      for (let x = 985; x <= 1335; x += 65) {
+        if (Math.abs((x - 960) % 100) < 14) continue;
+        palmPoints.push([x, az + 7.5]);
+      }
+    }
+
+    const dummy = new THREE.Object3D();
+    const trunkInst = new THREE.InstancedMesh(
+      new THREE.CylinderGeometry(0.18, 0.3, 7.6, 6),
+      new THREE.MeshStandardMaterial({ color: 0x7c5838, roughness: 0.88 }),
+      palmPoints.length
+    );
+    const crownInst = new THREE.InstancedMesh(
+      new THREE.ConeGeometry(2.6, 1.9, 7),
+      new THREE.MeshStandardMaterial({ color: 0x22c55e, roughness: 0.68 }),
+      palmPoints.length
+    );
+    palmPoints.forEach(([px, pz], idx) => {
+      dummy.position.set(px, 3.8, pz);
+      dummy.rotation.set(0, idx * 0.7, (idx % 2 === 0 ? 1 : -1) * 0.08);
+      dummy.scale.set(1, 1, 1);
+      dummy.updateMatrix();
+      trunkInst.setMatrixAt(idx, dummy.matrix);
+      dummy.position.set(px + (idx % 2 === 0 ? -0.3 : 0.3), 7.9, pz);
+      dummy.rotation.set(0, idx * 0.9, 0);
+      dummy.updateMatrix();
+      crownInst.setMatrixAt(idx, dummy.matrix);
+    });
+    trunkInst.instanceMatrix.needsUpdate = true;
+    crownInst.instanceMatrix.needsUpdate = true;
+    this.scene.add(trunkInst, crownInst);
+
+    const poleInst = new THREE.InstancedMesh(
+      new THREE.CylinderGeometry(0.1, 0.14, 6.8, 6),
+      new THREE.MeshStandardMaterial({ color: 0x334155, metalness: 0.55, roughness: 0.4 }),
+      lampPoints.length
+    );
+    const bulbInst = new THREE.InstancedMesh(
+      new THREE.SphereGeometry(0.32, 6, 6),
+      new THREE.MeshBasicMaterial({ color: 0xffd27d }),
+      lampPoints.length
+    );
+    lampPoints.forEach(([lx, lz], idx) => {
+      dummy.position.set(lx, 3.4, lz);
+      dummy.rotation.set(0, 0, 0);
+      dummy.scale.set(1, 1, 1);
+      dummy.updateMatrix();
+      poleInst.setMatrixAt(idx, dummy.matrix);
+      dummy.position.set(lx, 6.9, lz);
+      dummy.updateMatrix();
+      bulbInst.setMatrixAt(idx, dummy.matrix);
+    });
+    poleInst.instanceMatrix.needsUpdate = true;
+    bulbInst.instanceMatrix.needsUpdate = true;
+    this.scene.add(poleInst, bulbInst);
   }
 
   private buildEnterableDoorwayIndicators(): void {
