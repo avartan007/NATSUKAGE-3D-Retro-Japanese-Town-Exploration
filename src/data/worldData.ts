@@ -72,12 +72,23 @@ export const MOUNTAIN_PEAKS: MountainPeakDefinition[] = [
 ];
 
 export const ROAD_SEGMENTS: RoadSegmentDefinition[] = [
-  // --- GRAND INTER-TOWN EXPRESSWAYS LINKING ALL 3 TOWNS ---
-  { id: 'road_main_ew', label: 'Trans-Kanto Grand Expressway (Fuji ↔ Natsukage ↔ Saitama)', x: 0, z: 0, w: 2560, d: 9.6, isMain: true },
-  { id: 'road_north_highway_ew', label: 'North Fuji-Saitama Bayshore Highway', x: 0, z: -280, w: 2360, d: 9.2, isMain: true },
-  { id: 'road_south_highway_ew', label: 'South Coastal & Lake Ashi Highway', x: 0, z: 240, w: 2360, d: 9.0, isMain: true },
-  { id: 'road_saitama_outer_ns', label: 'Saitama Vice Outer Neon Parkway', x: 540, z: 0, w: 9.6, d: 1120, isMain: true },
-  { id: 'road_fuji_west_loop_ns', label: 'Mount Fuji West Summit Trailway', x: -820, z: -60, w: 9.0, d: 980, isMain: true },
+  // --- GRAND INTER-TOWN 4-LANE BOULEVARDS & COASTAL EXPRESSWAYS ---
+  { id: 'road_main_ew', label: 'Sunset Grand Boulevard (Fuji ↔ Natsukage ↔ Saitama Bay)', x: 0, z: 0, w: 2560, d: 12.2, isMain: true },
+  { id: 'road_north_coastal_ew', label: 'North Coastal Neon Parkway', x: 80, z: -92, w: 1620, d: 11.4, isMain: true },
+  { id: 'road_downtown_grand_ew', label: 'Downtown & Drive-In Grand Boulevard', x: 160, z: -48, w: 1220, d: 10.6, isMain: true },
+  { id: 'road_plaza_grand_ew', label: 'Plaza, Gas Station & Mall Boulevard', x: 140, z: 36, w: 1320, d: 11.0, isMain: true },
+  { id: 'road_lagoon_grand_ew', label: 'Palm Lagoon & Residential Grand Avenue', x: 150, z: 88, w: 1280, d: 10.4, isMain: true },
+  { id: 'road_bayshore_south_ew', label: 'South Bayshore Corniche', x: 140, z: 148, w: 1240, d: 10.0, isMain: true },
+  { id: 'road_north_highway_ew', label: 'North Fuji-Saitama Bayshore Highway', x: 0, z: -280, w: 2360, d: 11.2, isMain: true },
+  { id: 'road_south_highway_ew', label: 'South Coastal & Lake Ashi Highway', x: 0, z: 240, w: 2360, d: 11.0, isMain: true },
+  { id: 'road_saitama_outer_ns', label: 'Saitama Outer Neon Parkway', x: 540, z: 0, w: 11.2, d: 1120, isMain: true },
+  { id: 'road_fuji_west_loop_ns', label: 'Mount Fuji West Summit Trailway', x: -820, z: -60, w: 10.4, d: 980, isMain: true },
+  // --- ADDITIONAL NORTH-SOUTH CITY CROSS-AVENUES (VICE CITY GRID) ---
+  { id: 'road_east_causeway_ns', label: 'Drive-In & Gas Station Avenue', x: 215, z: 0, w: 10.6, d: 620, isMain: true },
+  { id: 'road_lagoon_parkway_ns', label: 'Palm Lagoon & Ferris Wheel Parkway', x: 285, z: 0, w: 10.4, d: 620, isMain: true },
+  { id: 'road_saitama_west_ns', label: 'Saitama West Financial Avenue', x: 360, z: 0, w: 10.6, d: 680, isMain: true },
+  { id: 'road_west_torii_ns', label: 'Sakura Canal & Torii Avenue', x: -245, z: 0, w: 10.2, d: 620, isMain: true },
+  { id: 'road_fuji_east_ns', label: 'Fuji Highland Gateway Avenue', x: -345, z: 0, w: 10.2, d: 640, isMain: true },
 
   // --- TOWN 1: NATSUKAGE CENTRAL TOWN STREETS ---
   { id: 'road_downtown_ew', label: 'Downtown Tower Skyway Avenue', x: -6, z: -48, w: 128, d: 7.4 },

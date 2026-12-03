@@ -2939,10 +2939,22 @@ export class UIManager {
       ctx.translate(-width / 2, -height / 2);
     }
 
+    // For the circular HUD radar (isCompact), zoom in tightly around the player (±210m) just like a real Vice City radar!
+    let focusX = this.player.position.x;
+    let focusZ = this.player.position.z;
+    if (this.state.data.currentInterior && INTERIORS[this.state.data.currentInterior]) {
+      focusX = INTERIORS[this.state.data.currentInterior].exteriorDoorPos.x;
+      focusZ = INTERIORS[this.state.data.currentInterior].exteriorDoorPos.z;
+    }
+    const radarSpan = 420; // ±210m view around player so every street, avenue & intersection is crisp and readable!
     const mapX = (wx: number) =>
-      ((wx - WORLD_BOUNDS.minX) / (WORLD_BOUNDS.maxX - WORLD_BOUNDS.minX)) * width;
+      isCompact
+        ? ((wx - (focusX - radarSpan / 2)) / radarSpan) * width
+        : ((wx - WORLD_BOUNDS.minX) / (WORLD_BOUNDS.maxX - WORLD_BOUNDS.minX)) * width;
     const mapZ = (wz: number) =>
-      ((wz - WORLD_BOUNDS.minZ) / (WORLD_BOUNDS.maxZ - WORLD_BOUNDS.minZ)) * height;
+      isCompact
+        ? ((wz - (focusZ - radarSpan / 2)) / radarSpan) * height
+        : ((wz - WORLD_BOUNDS.minZ) / (WORLD_BOUNDS.maxZ - WORLD_BOUNDS.minZ)) * height;
 
     Object.values(DISTRICTS).forEach((d) => {
       ctx.fillStyle = d.mapFillColor || '#2c352d';

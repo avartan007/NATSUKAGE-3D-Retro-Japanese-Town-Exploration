@@ -122,8 +122,8 @@ export class ProceduralTextures {
     return tex;
   }
 
-  public static createRoadTexture(): THREE.CanvasTexture {
-    const key = 'road_main_asphalt_v2';
+  public static createRoadTexture(isFourLane: boolean = true): THREE.CanvasTexture {
+    const key = isFourLane ? 'road_fourlane_asphalt_v3' : 'road_twolane_asphalt_v3';
     if (this.cache.has(key)) return this.cache.get(key)!;
 
     const canvas = document.createElement('canvas');
@@ -131,34 +131,55 @@ export class ProceduralTextures {
     canvas.height = 256;
     const ctx = canvas.getContext('2d')!;
 
-    ctx.fillStyle = '#2d323d';
+    // Rich dark coastal asphalt base
+    ctx.fillStyle = '#232833';
     ctx.fillRect(0, 0, 512, 256);
 
-    for (let i = 0; i < 650; i++) {
+    // Subtle aggregate grain
+    for (let i = 0; i < 720; i++) {
       const rx = (i * 73) % 512;
       const ry = (i * 41) % 256;
-      ctx.fillStyle = i % 2 === 0 ? 'rgba(255,255,255,0.035)' : 'rgba(0,0,0,0.08)';
+      ctx.fillStyle = i % 2 === 0 ? 'rgba(255,255,255,0.032)' : 'rgba(0,0,0,0.09)';
       ctx.fillRect(rx, ry, 3, 3);
     }
 
-    ctx.fillStyle = '#22262f';
-    ctx.fillRect(0, 0, 512, 22);
-    ctx.fillRect(0, 234, 512, 22);
+    // Raised concrete curb shoulders on both edges
+    ctx.fillStyle = '#5a606c';
+    ctx.fillRect(0, 0, 512, 14);
+    ctx.fillRect(0, 242, 512, 14);
+    ctx.fillStyle = '#181c24';
+    ctx.fillRect(0, 14, 512, 4);
+    ctx.fillRect(0, 238, 512, 4);
 
-    ctx.fillStyle = '#e6dec8';
-    ctx.fillRect(0, 24, 512, 6);
-    ctx.fillRect(0, 226, 512, 6);
+    // Crisp white outer lane edge lines
+    ctx.fillStyle = '#e8e4d8';
+    ctx.fillRect(0, 22, 512, 5);
+    ctx.fillRect(0, 229, 512, 5);
 
-    ctx.fillStyle = '#e8b959';
-    for (let x = 16; x < 512; x += 64) {
-      ctx.fillRect(x, 124, 36, 8);
+    if (isFourLane) {
+      // Double solid golden-yellow centerlines (iconic Miami/Vice boulevard look)
+      ctx.fillStyle = '#f5b82e';
+      ctx.fillRect(0, 121, 512, 5);
+      ctx.fillRect(0, 130, 512, 5);
+
+      // Dashed white inner lane dividers for 4-lane boulevard
+      ctx.fillStyle = 'rgba(241, 245, 249, 0.85)';
+      for (let x = 24; x < 512; x += 96) {
+        ctx.fillRect(x, 72, 46, 4);
+        ctx.fillRect(x, 180, 46, 4);
+      }
+    } else {
+      // Dashed yellow centerline for 2-lane city streets
+      ctx.fillStyle = '#f5b82e';
+      for (let x = 20; x < 512; x += 80) {
+        ctx.fillRect(x, 124, 44, 7);
+      }
     }
 
     const tex = new THREE.CanvasTexture(canvas);
     if (THREE.RepeatWrapping) {
       tex.wrapS = THREE.RepeatWrapping;
       tex.wrapT = THREE.RepeatWrapping;
-      tex.repeat.set(8, 1);
     }
     tex.anisotropy = 4;
     tex.needsUpdate = true;

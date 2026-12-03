@@ -690,26 +690,29 @@ export class WorldBuilder {
     fujiGround.receiveShadow = true;
     this.scene.add(fujiGround);
 
-    // Render all interconnected road segments with separated Y layers + micro-offsets (zero Z-fighting)
-    const mainRoadMat = new THREE.MeshStandardMaterial({
-      map: ProceduralTextures.createRoadTexture(),
-      roughness: 0.74,
-      metalness: 0.12,
-      polygonOffset: true,
-      polygonOffsetFactor: -1,
-      polygonOffsetUnits: -1,
-    });
-    this.roadMaterials.push(mainRoadMat);
-
-    const secondaryRoadMat = new THREE.MeshStandardMaterial({
-      color: 0x2f3542,
-      roughness: 0.72,
-      metalness: 0.14,
-      polygonOffset: true,
-      polygonOffsetFactor: -1,
-      polygonOffsetUnits: -1,
-    });
-    this.roadMaterials.push(secondaryRoadMat);
+    // Render ALL interconnected road segments with accurately tiled, axis-aligned 4-lane & 2-lane asphalt markings
+    const fourLaneBaseTex = ProceduralTextures.createRoadTexture(true);
+    const twoLaneBaseTex = ProceduralTextures.createRoadTexture(false);
+    const roadMatCache = new Map<string, THREE.MeshStandardMaterial>();
+    const getTiledRoadMat = (lengthM: number, isFourLane: boolean): THREE.MeshStandardMaterial => {
+      const repeats = Math.max(1, Math.round(lengthM / 18));
+      const key = `${isFourLane ? '4L' : '2L'}_${repeats}`;
+      if (roadMatCache.has(key)) return roadMatCache.get(key)!;
+      const clonedTex = (isFourLane ? fourLaneBaseTex : twoLaneBaseTex).clone();
+      clonedTex.repeat.set(repeats, 1);
+      clonedTex.needsUpdate = true;
+      const mat = new THREE.MeshStandardMaterial({
+        map: clonedTex,
+        roughness: 0.72,
+        metalness: 0.14,
+        polygonOffset: true,
+        polygonOffsetFactor: -1,
+        polygonOffsetUnits: -1,
+      });
+      roadMatCache.set(key, mat);
+      this.roadMaterials.push(mat);
+      return mat;
+    };
 
     const alleyStoneMat = new THREE.MeshStandardMaterial({
       color: 0x4a443d,
@@ -720,14 +723,18 @@ export class WorldBuilder {
     });
 
     ROAD_SEGMENTS.forEach((seg, idx) => {
-      const mat = seg.isPedestrianAlley
-        ? alleyStoneMat
-        : seg.isMain
-          ? mainRoadMat
-          : secondaryRoadMat;
-      const m = new THREE.Mesh(new THREE.PlaneGeometry(seg.w, seg.d), mat);
+      const isNorthSouth = !seg.angle && seg.d > seg.w;
+      const roadLen = isNorthSouth ? seg.d : seg.w;
+      const roadWid = isNorthSouth ? seg.w : seg.d;
+      const isFourLane = Boolean(seg.isMain || roadWid >= 9.4);
+      const mat = seg.isPedestrianAlley ? alleyStoneMat : getTiledRoadMat(roadLen, isFourLane);
+
+      // Build plane with U along driving axis so yellow centerlines always run cleanly along the road!
+      const m = new THREE.Mesh(new THREE.PlaneGeometry(roadLen, roadWid), mat);
       m.rotation.x = -Math.PI / 2;
-      if (seg.angle) {
+      if (isNorthSouth) {
+        m.rotation.z = Math.PI / 2;
+      } else if (seg.angle) {
         m.rotation.z = seg.angle;
       }
       // Strictly separate N-S, E-W, Diagonal, and Main arterial roads on Y so intersections never Z-fight
@@ -738,13 +745,53 @@ export class WorldBuilder {
       } else if (seg.angle) {
         roadY = 0.038 + microOffset;
       } else if (seg.isMain) {
-        roadY = seg.w >= seg.d ? 0.048 + microOffset : 0.043 + microOffset;
+        roadY = !isNorthSouth ? 0.048 + microOffset : 0.043 + microOffset;
       } else {
-        roadY = seg.w >= seg.d ? 0.032 + microOffset : 0.024 + microOffset;
+        roadY = !isNorthSouth ? 0.032 + microOffset : 0.024 + microOffset;
       }
       m.position.set(seg.x, roadY, seg.z);
       m.receiveShadow = true;
       this.scene.add(m);
+    });
+
+    // Clean Dark Asphalt Intersection Boxes & Glowing Traffic Light Gantries at Major City Crossroads
+    const intersectionMat = new THREE.MeshStandardMaterial({
+      color: 0x222732,
+      roughness: 0.72,
+      metalness: 0.14,
+      polygonOffset: true,
+      polygonOffsetFactor: -2,
+      polygonOffsetUnits: -2,
+    });
+    const signalPoleMat = new THREE.MeshStandardMaterial({ color: 0x334155, metalness: 0.55, roughness: 0.4 });
+    const signalGreenMat = new THREE.MeshBasicMaterial({ color: 0x22c55e });
+    const signalRedMat = new THREE.MeshBasicMaterial({ color: 0xef4444 });
+    const majorCrossroads: Array<[number, number]> = [
+      [-14, 0], [35, 0], [96, 0], [215, 0], [285, 0], [360, 0], [460, 0], [540, 0], [620, 0],
+      [-14, 36], [215, 36], [360, 36], [460, 36], [-245, 0], [-345, 0],
+    ];
+    majorCrossroads.forEach(([ix, iz], iIdx) => {
+      const box = new THREE.Mesh(new THREE.PlaneGeometry(13.2, 13.2), intersectionMat);
+      box.rotation.x = -Math.PI / 2;
+      box.position.set(ix, 0.056 + iIdx * 0.0001, iz);
+      this.scene.add(box);
+
+      // Corner Traffic Light Pole + Cantilever Arm
+      const pole = new THREE.Group();
+      pole.position.set(ix + 7.2, 0, iz - 7.2);
+      const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.18, 6.2, 7), signalPoleMat);
+      mast.position.y = 3.1;
+      const arm = new THREE.Mesh(new THREE.BoxGeometry(4.4, 0.16, 0.16), signalPoleMat);
+      arm.position.set(-2.1, 5.8, 0);
+      const housing = new THREE.Mesh(new THREE.BoxGeometry(0.45, 1.05, 0.32), signalPoleMat);
+      housing.position.set(-3.2, 5.4, 0);
+      const bulb = new THREE.Mesh(
+        new THREE.SphereGeometry(0.15, 6, 6),
+        iIdx % 2 === 0 ? signalGreenMat : signalRedMat
+      );
+      bulb.position.set(-3.2, iIdx % 2 === 0 ? 5.12 : 5.68, 0.18);
+      pole.add(mast, arm, housing, bulb);
+      this.scene.add(pole);
     });
 
     // Build 5 Circular Roundabouts across all 3 towns
@@ -754,7 +801,7 @@ export class WorldBuilder {
 
       const outerPavement = new THREE.Mesh(
         new THREE.CylinderGeometry(rb.outerRadius, rb.outerRadius, 0.04, 28),
-        secondaryRoadMat
+        intersectionMat
       );
       outerPavement.position.y = 0.036 + rbIdx * 0.0005;
       rbGroup.add(outerPavement);
