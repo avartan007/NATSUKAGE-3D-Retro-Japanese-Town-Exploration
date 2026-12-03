@@ -1,5 +1,13 @@
 node_modules/
 dist/
+coverage/
+.vercel/
 .env
+.env.*
 .DS_Store
+Thumbs.db
 *.log
+*.swp
+*.bak
+*.orig
+*~
