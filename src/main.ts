@@ -23,6 +23,8 @@ export class NatsukageGame {
   private clock: THREE.Clock;
   private rafId: number | null = null;
   private cleanupFns: Array<() => void> = [];
+  private minimapAccum = 0;
+  private autosaveAccum = 0;
 
   constructor() {
     ensureThreeAvailable();
@@ -62,11 +64,11 @@ export class NatsukageGame {
 
     this.renderer.setSize(window.innerWidth, window.innerHeight);
     if (this.renderer.setPixelRatio) {
-      this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.75));
+      this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
     }
     if (this.renderer.shadowMap) {
       this.renderer.shadowMap.enabled = true;
-      this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+      this.renderer.shadowMap.type = THREE.PCFShadowMap;
     }
     if ('toneMapping' in this.renderer && THREE.ACESFilmicToneMapping !== undefined) {
       this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -123,6 +125,13 @@ export class NatsukageGame {
 
     this.state.subscribe((s) => {
       this.world.syncWithState(s);
+      if (s.viceState && this.vice) {
+        this.vice.cash = s.viceState.cash;
+        this.vice.health = s.viceState.health;
+        this.vice.armor = s.viceState.armor;
+        this.vice.currentWeapon = s.viceState.currentWeapon;
+        if (s.viceState.ammo) this.vice.ammo = { ...this.vice.ammo, ...s.viceState.ammo };
+      }
       if (this.player.currentOutfit.id !== s.selectedOutfitId) {
         this.player.setOutfit(s.selectedOutfitId);
       }
@@ -185,16 +194,37 @@ export class NatsukageGame {
       this.renderer.setSize(w, h);
     };
 
+    const persistProgressNow = () => {
+      if (this.ui.isTitleScreenOpen) return;
+      this.state.data.viceState = {
+        cash: this.vice.cash,
+        health: this.vice.health,
+        armor: this.vice.armor,
+        currentWeapon: this.vice.currentWeapon,
+        ammo: { ...this.vice.ammo },
+      };
+      this.state.saveGame(true);
+    };
+    const onVisibilityChange = () => {
+      if (document.hidden) persistProgressNow();
+    };
+
     window.addEventListener('pointerdown', onPointerUnlockAudio, { passive: true });
     window.addEventListener('keydown', onKeyDown);
     window.addEventListener('keyup', onKeyUp);
     window.addEventListener('resize', onResize);
+    window.addEventListener('beforeunload', persistProgressNow);
+    window.addEventListener('pagehide', persistProgressNow);
+    document.addEventListener('visibilitychange', onVisibilityChange);
 
     this.cleanupFns.push(() => {
       window.removeEventListener('pointerdown', onPointerUnlockAudio);
       window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('keyup', onKeyUp);
       window.removeEventListener('resize', onResize);
+      window.removeEventListener('beforeunload', persistProgressNow);
+      window.removeEventListener('pagehide', persistProgressNow);
+      document.removeEventListener('visibilitychange', onVisibilityChange);
     });
 
     if (this.rafId !== null) {
@@ -248,6 +278,10 @@ export class NatsukageGame {
   }
 
   public tick(overrideDt?: number): void {
+    if (typeof document !== 'undefined' && document.hidden && overrideDt === undefined) {
+      this.clock.getDelta();
+      return;
+    }
     const dt = overrideDt !== undefined ? overrideDt : Math.min(this.clock.getDelta(), 0.1);
     const elapsed = this.clock.getElapsedTime();
 
@@ -390,7 +424,25 @@ export class NatsukageGame {
       this.world.celestialDiscMesh
     );
 
-    this.ui.updateMinimap();
+    this.minimapAccum += dt;
+    if (this.minimapAccum >= 0.066) {
+      this.minimapAccum = 0;
+      this.ui.updateMinimap();
+    }
+    if (!this.ui.isTitleScreenOpen) {
+      this.autosaveAccum += dt;
+      if (this.autosaveAccum >= 15.0) {
+        this.autosaveAccum = 0;
+        this.state.data.viceState = {
+          cash: this.vice.cash,
+          health: this.vice.health,
+          armor: this.vice.armor,
+          currentWeapon: this.vice.currentWeapon,
+          ammo: { ...this.vice.ammo },
+        };
+        this.state.saveGame(true);
+      }
+    }
     if (this.player.isIndoorsCamera) {
       this.scene.background = new THREE.Color(0x0b0914);
       if (this.scene.fog) {

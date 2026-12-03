@@ -491,6 +491,13 @@ export interface GameSaveData {
   boatState: VehicleSaveState;
   customRails: CustomRailSegment[];
   storyFlags: Record<string, boolean>;
+  viceState?: {
+    cash: number;
+    health: number;
+    armor: number;
+    currentWeapon: WeaponId;
+    ammo: Record<WeaponId, number>;
+  };
   settings: GameSettings;
 }
 

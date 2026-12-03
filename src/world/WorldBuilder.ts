@@ -5271,8 +5271,8 @@ export class WorldBuilder {
       });
     });
 
-    // Generate 175 procedural neighborhood walkers across all 3 towns (total 305+ living 3D pedestrians!)
-    for (let p = 0; p < 175; p++) {
+    // Generate 75 procedural neighborhood walkers across all 3 towns (205+ total living pedestrians, distance-culled for 60fps!)
+    for (let p = 0; p < 75; p++) {
       const pal = palettes[p % palettes.length];
       const rig = buildViceCharacterRig({
         palette: pal,
@@ -5619,12 +5619,15 @@ export class WorldBuilder {
         }
         continue;
       }
-      if (ped.isStationary) continue;
-      if (playerPos) {
+      if (playerPos && !ped.interiorId) {
         const dx = ped.sprite.position.x - playerPos.x;
         const dz = ped.sprite.position.z - playerPos.z;
-        if (dx * dx + dz * dz > 140 * 140) continue;
+        const withinRender = dx * dx + dz * dz <= 115 * 115;
+        ped.sprite.visible = withinRender;
+        ped.shadowMesh.visible = withinRender;
+        if (!withinRender) continue;
       }
+      if (ped.isStationary) continue;
       const prevX = ped.sprite.position.x;
       const prevZ = ped.sprite.position.z;
       let panicking = false;
@@ -5666,6 +5669,11 @@ export class WorldBuilder {
         tc.group.position.z = tc.startX + offset * tc.dir;
       } else {
         tc.group.position.x = tc.startX + offset * tc.dir;
+      }
+      if (playerPos) {
+        const tdx = tc.group.position.x - playerPos.x;
+        const tdz = tc.group.position.z - playerPos.z;
+        tc.group.visible = tdx * tdx + tdz * tdz <= 190 * 190;
       }
     }
     if (this.ferrisWheelGroup) {
