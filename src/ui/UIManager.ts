@@ -69,6 +69,7 @@ export class UIManager {
   public isTrackBuilderOpen = false;
   public isMenuDrawerOpen = false;
   public isLeftHudCollapsed = true;
+  public isNeonCoastOpen = false;
 
   private cheatKeyBuffer = '';
 
@@ -316,6 +317,11 @@ export class UIManager {
       return true;
     }
 
+    if (code === 'neoncity') {
+      this.openNeonCoastCity();
+      return true;
+    }
+
     if (code === 'neon' || code === 'coast' || code === 'island') {
       this.teleportToSpot({ x: 1060, y: 0, z: 0 }, 'neon_coast_island');
       this.showToast(
@@ -400,6 +406,23 @@ export class UIManager {
         this.onAtmosphereChange();
         this.closeTitleScreen();
       }
+    });
+
+    this.onClick('btn-title-neoncoast', () => {
+      this.audio.playUiBlip(680);
+      this.openNeonCoastCity();
+    });
+    this.onClick('btn-hud-neoncoast', () => {
+      this.audio.playUiBlip(680);
+      this.isMenuDrawerOpen = false;
+      this.openNeonCoastCity();
+    });
+    this.onClick('btn-map-goto-neoncoast-exact', () => {
+      this.audio.playUiBlip(680);
+      this.openNeonCoastCity();
+    });
+    this.onClick('btn-exit-neon-coast', () => {
+      this.closeNeonCoastCity();
     });
 
     this.onClick('btn-title-settings', () => {
@@ -1422,15 +1445,58 @@ export class UIManager {
     }
   }
 
+  public openNeonCoastCity(): void {
+    if (this.isNeonCoastOpen) return;
+    if (!this.isTitleScreenOpen) {
+      this.state.saveGame(true);
+    }
+    this.activeModal = 'none';
+    this.isMenuDrawerOpen = false;
+    this.isNeonCoastOpen = true;
+    this.audio.setMuted(true);
+    this.syncControlsLock();
+    const overlay = document.getElementById('neon-coast-overlay');
+    const frame = document.getElementById('neon-coast-frame') as HTMLIFrameElement | null;
+    if (frame) {
+      frame.src = '/neon-coast/index.html';
+    }
+    if (overlay) {
+      overlay.classList.remove('hidden');
+    }
+    if (frame) {
+      window.setTimeout(() => frame.focus(), 80);
+    }
+  }
+
+  public closeNeonCoastCity(): void {
+    if (!this.isNeonCoastOpen) return;
+    const overlay = document.getElementById('neon-coast-overlay');
+    const frame = document.getElementById('neon-coast-frame') as HTMLIFrameElement | null;
+    if (overlay) {
+      overlay.classList.add('hidden');
+    }
+    if (frame) {
+      frame.src = 'about:blank';
+    }
+    this.isNeonCoastOpen = false;
+    this.audio.setMuted(this.state.data.settings.audioMuted);
+    this.syncControlsLock();
+    this.renderAll();
+    this.showToast('Returned to NATSUKAGE ’86.', 'info');
+  }
+
   private syncControlsLock(): void {
     this.player.controlsLocked =
-      this.isTitleScreenOpen || this.isDialogueOpen || this.activeModal !== 'none';
+      this.isTitleScreenOpen || this.isDialogueOpen || this.activeModal !== 'none' || this.isNeonCoastOpen;
     if (this.player.controlsLocked) {
       this.player.clearKeys();
     }
   }
 
   public handleGlobalKeyDown(e: KeyboardEvent): void {
+    if (this.isNeonCoastOpen) {
+      return;
+    }
     const targetTag = (e.target as HTMLElement | null)?.tagName;
     if (targetTag === 'INPUT' || targetTag === 'TEXTAREA' || targetTag === 'SELECT') {
       return;
@@ -1450,7 +1516,7 @@ export class UIManager {
       const cheatMatches = [
         'preciousprotection', 'youwonttakemealive', 'leavemealone', 'nuttertools',
         'thugstools', 'aspirine', 'hesoyam', 'helicopter', 'panzer', 'seaways',
-        'car', 'bike', 'tank', 'heli', 'boat', 'speed', 'fuji', 'neon', 'coast', 'cash', 'nocops', 'weapons'
+        'neoncity', 'car', 'bike', 'tank', 'heli', 'boat', 'speed', 'fuji', 'neon', 'coast', 'cash', 'nocops', 'weapons'
       ];
       for (const word of cheatMatches) {
         if (this.cheatKeyBuffer.endsWith(word)) {

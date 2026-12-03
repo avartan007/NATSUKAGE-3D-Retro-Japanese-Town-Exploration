@@ -28,6 +28,9 @@
           <button type="button" id="btn-title-continue" class="retro-btn">
             Continue Save
           </button>
+          <button type="button" id="btn-title-neoncoast" class="retro-btn">
+            Play Neon Coast City
+          </button>
           <button type="button" id="btn-title-settings" class="retro-btn">
             Settings
           </button>
@@ -167,6 +170,7 @@
           <span>World Menus</span>
         </div>
         <div class="hud-action-buttons">
+          <button type="button" id="btn-hud-neoncoast" class="retro-btn retro-btn-primary">Neon Coast City</button>
           <button type="button" id="btn-hud-track-builder" class="retro-btn">Track Builder [B]</button>
           <button type="button" id="btn-hud-wardrobe" class="retro-btn">Wardrobe [C]</button>
           <button type="button" id="btn-hud-quests" class="retro-btn">Quests [J]</button>
@@ -538,6 +542,7 @@
           <span><strong style="color:#63e6be;">●</strong> Collectible</span>
         </div>
         <div class="map-district-jump-row">
+          <button type="button" id="btn-map-goto-neoncoast-exact" class="pill-btn active-pill">🌴 Enter Neon Coast City (Exact Full Game)</button>
           <button type="button" id="btn-map-goto-neoncoast" class="pill-btn active-pill">🏝️ Town 4: Neon Coast Island &amp; Airport (ネオンコースト島)</button>
           <button type="button" id="btn-map-goto-fuji" class="pill-btn active-pill">🗻 Town 3: Mount Fuji &amp; Pagoda (富士山・忠霊塔)</button>
           <button type="button" id="btn-map-goto-saitama" class="pill-btn active-pill">🌆 Town 2: Saitama Vice Metropolis (さいたま新都心)</button>
@@ -653,6 +658,14 @@
           <div class="setting-row"><strong>J / I / M / Esc</strong><span>Quests [J] • Inventory [I] • 3-Town Map [M] • Pause [Esc]</span></div>
         </div>
       </div>
+    </div>
+
+    <!-- Fullscreen Exact Neon Coast City Viewport -->
+    <div id="neon-coast-overlay" class="neon-coast-overlay hidden">
+      <button type="button" id="btn-exit-neon-coast" class="neon-coast-return-btn" title="Return to Natsukage ’86">
+        ← Return to Natsukage ’86
+      </button>
+      <iframe id="neon-coast-frame" class="neon-coast-frame" title="Neon Coast City" allow="autoplay; fullscreen"></iframe>
     </div>
 
     <!-- Toast Container -->

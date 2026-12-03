@@ -278,7 +278,10 @@ export class NatsukageGame {
   }
 
   public tick(overrideDt?: number): void {
-    if (typeof document !== 'undefined' && document.hidden && overrideDt === undefined) {
+    if (
+      (typeof document !== 'undefined' && document.hidden && overrideDt === undefined) ||
+      this.ui.isNeonCoastOpen
+    ) {
       this.clock.getDelta();
       return;
     }
