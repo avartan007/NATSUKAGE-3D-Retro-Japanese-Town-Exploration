@@ -2,7 +2,7 @@
 
 NATSUKAGE ’86 is an original open-world browser game. All 3D geometry, procedural canvas textures, synthesized Web Audio radio tracks, sound effects, and dialogue are generated in code with no third-party copyrighted media, music recordings, or brand trademarks.
 
-## Open-Source Dependencies
+## Core App Open-Source Dependencies
 
 | Package | Version | License | Usage |
 |---|---|---|---|
@@ -10,6 +10,17 @@ NATSUKAGE ’86 is an original open-world browser game. All 3D geometry, procedu
 | [vite](https://github.com/vitejs/vite) | `^5.0.0` | MIT | Local dev server and production bundler |
 | [typescript](https://github.com/microsoft/TypeScript) | `^5.3.0` | Apache-2.0 | Static type checking |
 | [@types/three](https://github.com/DefinitelyTyped/DefinitelyTyped) | `^0.128.0` | MIT | TypeScript definitions for Three.js |
+
+## Embedded Neon Coast City Bundle (`public/neon-coast/index.html`)
+
+The standalone Neon Coast City mode is bundled as a single static HTML file built from the following open-source libraries:
+
+| Package | Version | License |
+|---|---|---|
+| [three](https://github.com/mrdoob/three.js) | `^0.187.0` | MIT |
+| [react](https://github.com/facebook/react) / `react-dom` | `19.2.6` | MIT |
+| [gsap](https://gsap.com/) | `^3.15.1` | Standard GSAP License (No-Charge) |
+| [tailwindcss](https://github.com/tailwindlabs/tailwindcss) | `4.1.17` | MIT |
 
 ## Privacy & Data Notice
 
