@@ -2,10 +2,27 @@
   "name": "natsukage-3d-exploration",
   "version": "1.0.0",
   "private": true,
-  "description": "NATSUKAGE (夏影) — A playable 3D anime exploration game set in a nostalgic 1970s–1990s Japanese town.",
+  "description": "NATSUKAGE ’86 — 3D open-world browser game with four connected coastal towns, vehicles, interiors, and Neon Coast City mode.",
   "type": "module",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/avartan007/natsukage-src.git"
+  },
+  "keywords": [
+    "threejs",
+    "typescript",
+    "vite",
+    "open-world",
+    "browser-game",
+    "webgl",
+    "retro-80s"
+  ],
+  "engines": {
+    "node": ">=18.0.0"
+  },
   "scripts": {
     "dev": "vite",
+    "typecheck": "tsc --noEmit --allowUmdGlobalAccess",
     "build": "vite build",
     "preview": "vite preview"
   },
