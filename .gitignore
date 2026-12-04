@@ -11,3 +11,7 @@ Thumbs.db
 *.bak
 *.orig
 *~
+
+# Local reference projects (kept out of the game repo)
+build-vice-city-style-game/
+threejs-game-development-roadmap/
